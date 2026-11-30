@@ -429,7 +429,7 @@
         clearSilence();
         notice.hidden = false;
         notice.textContent = 'No tengo permiso para usar el micro. En el iPhone: Ajustes → Safari → Micrófono, o el candado de la barra, y luego pulsa otra vez «Pulsa y habla». Mientras, puedes escribirme aquí abajo.';
-        setStatus('Activa el micrófono o escríbeme');
+        setStatus('Activa el micrófono');
         showMicHint();
       } else if (e.error === 'no-speech') {
         // No cortamos la conversación: el temporizador de silencio se encarga.
@@ -458,7 +458,7 @@
         }, 250);
       } else {
         setMic('idle');
-        if (conversationOn) setStatus('Pulsa el micro o escríbeme');
+        if (conversationOn) setStatus('Pulsa el micro');
       }
     };
     try {
@@ -579,7 +579,7 @@
     }).then(function () {
       busy = false; touch();
       setMic('idle');
-      setStatus(conversationOn ? 'Te escucho cuando quieras' : 'Pulsa el micro o escríbeme');
+      setStatus(conversationOn ? 'Te escucho cuando quieras' : 'Pulsa el micro');
       // Turno natural: cuando termina de hablar, vuelve a escuchar.
       if (conversationOn) listenAfterSpeak();
     });

@@ -252,8 +252,9 @@
     if (activated) return Promise.resolve();
     activated = true;
     root.classList.add('is-active');
-    // Si el visitante ya escribió el nombre de su negocio en el hero, lo usamos.
-    var heroName = document.getElementById('hero-negocio');
+    // Si el visitante ya escribió el nombre de su negocio, lo usamos.
+    root.classList.add('is-started');
+    var heroName = document.getElementById('vw-negocio') || document.getElementById('hero-negocio');
     if (heroName && heroName.value.trim()) setBusiness(heroName.value.trim());
     var askName = !(opts && opts.skipNamePrompt) && !ctx.businessName;
     var follow = askName ? (' ' + NAME_PROMPT) : (ctx.businessName ? ' ¿Qué quieres saber para ' + ctx.businessName + '?' : ' ¿En qué te ayudo?');
@@ -339,11 +340,36 @@
     if (!activated) activate({ skipNamePrompt: true }).then(go); else { stopSpeaking(); go(); }
   });
 
+  function readBusinessField() {
+    var el = document.getElementById('vw-negocio') || document.getElementById('hero-negocio');
+    if (el && el.value.trim()) setBusiness(el.value.trim());
+  }
+
+  /** Arranca la conversación (voz o texto) usando el nombre si ya está escrito. */
+  function startConversation(opts) {
+    opts = opts || {};
+    readBusinessField();
+    root.classList.add('is-started');
+    root.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var go = function () {
+      if (opts.textOnly || !canListen) { if (input) input.focus(); }
+      else { conversationOn = true; startListening(); }
+    };
+    if (!activated) activate({ skipNamePrompt: !!ctx.businessName }).then(go);
+    else go();
+  }
+
+  var startBtn = $('[data-start-voice]');
+  if (startBtn) startBtn.addEventListener('click', function () { startConversation(); });
+  var showText = $('[data-show-text]');
+  if (showText) showText.addEventListener('click', function () { startConversation({ textOnly: true }); });
+  var biz = document.getElementById('vw-negocio');
+  if (biz) biz.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); startConversation(); }
+  });
+
   document.querySelectorAll('[data-talk]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      root.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (canListen) micBtn.click(); else { activate(); input.focus(); }
-    });
+    b.addEventListener('click', function () { startConversation(); });
   });
 
   // Botón «Escuchar una llamada de ejemplo»
@@ -372,5 +398,5 @@
   setMic('idle');
 
   // Para tests/depuración.
-  window.Cristina = { speak: speak, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, setBusiness: setBusiness, ctx: ctx };
+  window.Cristina = { speak: speak, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, setBusiness: setBusiness, ctx: ctx };
 })();

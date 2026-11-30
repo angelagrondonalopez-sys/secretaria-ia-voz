@@ -250,3 +250,13 @@ body.has-cookie-banner{padding-bottom:120px}
   .cookie-banner{padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px))}
   body.has-cookie-banner{padding-bottom:120px}
 }
+
+.vw-listen-hint{margin:0;font-size:13px;color:var(--mut);text-align:center}
+.vw[data-state=listening] .vw-status{font-weight:800;color:#D7263D;font-size:15px}
+@media (max-width:959px){
+  .vw-controls{flex-direction:column;align-items:stretch;gap:8px}
+  .vw-mic{width:100%;justify-content:center;min-height:56px;font-size:18px;padding:14px 20px}
+  .vw-mic svg{width:28px;height:28px}
+  .vw-status{text-align:center}
+  .vw-notice{font-size:15px}
+}

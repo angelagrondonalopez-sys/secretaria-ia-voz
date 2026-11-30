@@ -308,15 +308,10 @@
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l.01 6.6L15 12 3.01 13.9z"/></svg>
             </button>
           </form>
-          <button class="vw-demo" type="button" data-demo aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-            Escuchar una llamada real de ejemplo (2:42)
-          </button>
           <p class="vw-privacy">Tus conversaciones se usan para atenderte. <a href="https://grupoloang.es/politica-de-privacidad/">Política de privacidad</a>.</p>
         </div>
-        <!-- Únicos audios de la página: grabaciones de Cristina -->
-        <audio id="cristina-saludo" src="cristina-saludo.mp3" preload="none"></audio>
-        <audio id="cristina-demo" src="llamada-ejemplo.mp3" preload="none"></audio>
+        <!-- Único audio persistente de Cristina: se desbloquea en el toque y se reutiliza. -->
+        <audio id="cristina-voice" data-audio-base="" preload="none" playsinline webkit-playsinline></audio>
       </aside>
 
       <div class="hero-bottom">

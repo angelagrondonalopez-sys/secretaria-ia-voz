@@ -3,12 +3,13 @@
  * Secretaria IA · Grupo Loang
  *
  * Cómo funciona:
- *  1. Al activar el widget (primer clic en el micro, en «Hablar con Cristina» o al escribir)
- *     Cristina te saluda en alto con un «Hola, ¿en qué puedo ayudarte?» (TTS, misma voz que las respuestas).
- *  2. El visitante pulsa el micro y habla → Web Speech API (SpeechRecognition, es-ES)
- *     lo pasa a texto. Si el navegador no lo permite, puede escribir.
+ *  1. Al activar el widget (primer toque en «Probar recepcionista IA», el micro o al escribir)
+ *     Cristina te saluda en alto con un MP3 en un único <audio>, desbloqueado en ese toque.
+ *  2. Si el navegador lo permite, el visitante habla → Web Speech API (SpeechRecognition, es-ES).
+ *     Si no (navegador in-app de iOS, Firefox…), puede escribir o pulsar una sugerencia;
+ *     Cristina responde igual, en voz, con el MP3.
  *  3. getAssistantReply(texto) devuelve la respuesta → se muestra en burbuja y
- *     speak(texto) la dice en alto con speechSynthesis (mejor voz femenina es-ES).
+ *     speak(texto, audioId) reproduce el MP3 genérico. Solo si no hay MP3 se usa TTS.
  *  4. Toda la conversación se guarda EN MEMORIA (Transcript) durante la visita:
  *     - va dentro del lead cuando se envía el formulario de prueba (main.js),
  *     - y se manda sola con sendTranscript() al terminar la conversación
@@ -34,8 +35,22 @@
   var log = $('[data-log]'), form = $('[data-textform]'), input = $('[data-textinput]');
   var micBtn = $('[data-mic]'), micLabel = $('[data-mic-label]'), status = $('[data-status]');
   var notice = $('[data-notice]'), endBtn = $('[data-end]');
-  var greetAudio = document.getElementById('cristina-saludo');
-  var demoAudio = document.getElementById('cristina-demo');
+  var voiceEl = document.getElementById('cristina-voice');
+  if (voiceEl) {
+    try {
+      voiceEl.setAttribute('playsinline', '');
+      voiceEl.setAttribute('webkit-playsinline', '');
+      voiceEl.playsInline = true;
+      voiceEl.muted = false;
+      voiceEl.volume = 1;
+    } catch (e) {}
+  }
+  function audioBase() {
+    return (voiceEl && voiceEl.getAttribute('data-audio-base')) || '';
+  }
+  function audioUrl(file) {
+    return audioBase() + file;
+  }
 
   /* =====================================================================
    * Transcript: la conversación en memoria (no se guarda en el navegador)
@@ -92,11 +107,10 @@
    *     .then(r => r.json()).then(d => d.text);
    * @param {string} text  Lo que ha dicho/escrito el visitante.
    * @param {{businessName:string, sector:string}} c  Contexto de la conversación.
-   * @returns {Promise<string>}
+   * @returns {Promise<{text:string, audioId:string, audioFile:string}>}
    */
   function getAssistantReply(text, c) {
-    var r = KB.reply(text, c);
-    return Promise.resolve(r.text);
+    return Promise.resolve(KB.reply(text, c));
   }
 
   /* =====================================================================
@@ -161,19 +175,96 @@
    * @param {string} text
    * @returns {Promise<void>}
    */
-  function speak(text) {
+  /**
+   * Dice un texto en alto. Prefiere el MP3 pregrabado (audioId) en el <audio>
+   * persistente; solo si no hay archivo cae a speechSynthesis (poco fiable en iOS).
+   * El primer play() tiene que ir en el mismo toque del visitante.
+   * @param {string} text
+   * @param {string} [audioId]
+   * @returns {Promise<void>}
+   */
+  var playGen = 0;
+  function sameSrc(el, src) {
+    try { return el.src === new URL(src, location.href).href; } catch (e) { return false; }
+  }
+  function playMp3(src) {
+    if (!voiceEl) return Promise.resolve();
+    stopListening();
+    speakingNow = true;
+    var gen = ++playGen;
+    var el = voiceEl;
+    // play() se llama en este mismo turno (síncrono) para iOS / in-app / Android.
+    try { el.pause(); } catch (e) {}
+    try {
+      if (sameSrc(el, src)) {
+        try { el.currentTime = 0; } catch (e2) {}
+      } else {
+        el.src = src;
+      }
+      el.muted = false;
+      el.volume = 1;
+    } catch (e) {}
+    var playResult = null;
+    try {
+      playResult = el.play();
+      dbg('audio:play', src);
+    } catch (err) {
+      dbg('audio:play throw', err && err.message);
+    }
+    return new Promise(function (resolve) {
+      var finished = false;
+      var safety;
+      function done(why) {
+        if (gen !== playGen || finished) return;
+        finished = true;
+        speakingNow = false;
+        try { el.removeEventListener('ended', onEnded); } catch (e) {}
+        try { el.removeEventListener('error', onErr); } catch (e) {}
+        if (safety) clearTimeout(safety);
+        dbg('audio:end', why || 'ok', src);
+        resolve();
+      }
+      function onEnded() { done('ended'); }
+      function onErr() { done('error'); }
+      el.addEventListener('ended', onEnded);
+      el.addEventListener('error', onErr);
+      var cap = 90000;
+      try {
+        if (el.duration && isFinite(el.duration)) cap = Math.max(8000, el.duration * 1000 + 2500);
+      } catch (e) {}
+      safety = setTimeout(function () { done('timeout'); }, cap);
+      el.addEventListener('loadedmetadata', function once() {
+        el.removeEventListener('loadedmetadata', once);
+        if (finished) return;
+        if (safety) clearTimeout(safety);
+        var ms = Math.max(8000, ((el.duration || 30) * 1000) + 2500);
+        safety = setTimeout(function () { done('timeout'); }, ms);
+      });
+      if (playResult && playResult.catch) {
+        playResult.catch(function (err) {
+          dbg('audio:play reject', err && (err.message || err.name));
+          done('play-reject');
+        });
+      }
+    });
+  }
+
+  function speak(text, audioId) {
+    var file = (KB && KB.audioFile) ? KB.audioFile(audioId) : (audioId ? 'voz-' + audioId + '.mp3' : null);
+    if (file && voiceEl) return playMp3(audioUrl(file));
+    dbg('speak: no mp3, TTS fallback', audioId || '');
+    return speakTts(text);
+  }
+
+  function speakTts(text) {
     if (!tts || !window.SpeechSynthesisUtterance) { dbg('speak: no speechSynthesis'); return Promise.resolve(); }
     pickVoice();
     try { if (tts.paused) tts.resume(); } catch (e) {}
     var raw = String(text || '').trim();
     if (!raw) return Promise.resolve();
-    // Partimos por frases (Chrome corta las muy largas), pero el primer tts.speak
-    // es síncrono para que iOS lo acepte si venimos de un toque.
     var parts = raw.match(/[^.!?]+[.!?]*/g) || [raw];
     parts = parts.map(function (p) { return p.trim(); }).filter(Boolean);
     if (!parts.length) return Promise.resolve();
-    // IMPORTANTE: no llamamos a tts.cancel() justo antes de speak().
-    // En iOS Safari eso descarta el utterance siguiente y Cristina no suena.
     speakingNow = true;
     return new Promise(function (resolve) {
       var i = 0;
@@ -196,13 +287,8 @@
         u.onend = function () { finish('onend'); };
         u.onerror = function (ev) { finish('onerror:' + ((ev && ev.error) || 'x')); };
         setTimeout(function () { finish('timeout'); }, Math.max(2800, part.length * 90) + 1600);
-        try {
-          tts.speak(u);
-          dbg('tts:speak', part.slice(0, 80));
-        } catch (err) {
-          dbg('tts:throw', err && err.message);
-          finish('throw');
-        }
+        try { tts.speak(u); dbg('tts:speak', part.slice(0, 80)); }
+        catch (err) { dbg('tts:throw', err && err.message); finish('throw'); }
       }
       next();
     });
@@ -210,36 +296,14 @@
 
   function stopSpeaking() {
     speakingNow = false;
+    playGen += 1;
+    if (voiceEl && !voiceEl.paused) {
+      try { voiceEl.pause(); } catch (e) {}
+    }
     if (tts && (tts.speaking || tts.pending)) {
       try { tts.cancel(); } catch (e) {}
     }
-    [greetAudio, demoAudio].forEach(function (a) {
-      if (a && !a.paused) { try { a.pause(); } catch (e) {} }
-    });
   }
-
-  /** Reproduce un <audio> y resuelve al acabar (o si falla/no se puede reproducir). */
-  function playAudio(el) {
-    return new Promise(function (resolve) {
-      if (!el) return resolve();
-      try { el.currentTime = 0; } catch (e) {}
-      var done = function () { el.removeEventListener('ended', done); el.removeEventListener('error', done); resolve(); };
-      el.addEventListener('ended', done); el.addEventListener('error', done);
-      var p;
-      try { p = el.play(); } catch (err) { dbg('audio:play throw', err && err.message); return done(); }
-      if (p && p.catch) p.catch(function (err) { dbg('audio:play reject', err && err.message); done(); });
-    });
-  }
-
-  function attachAudioGuard(el, label) {
-    if (!el) { dbg('audio:missing', label); return; }
-    el.addEventListener('error', function () {
-      var code = el.error && el.error.code;
-      dbg('audio:error', label, el.getAttribute('src') || '', 'code=' + code);
-    });
-  }
-  attachAudioGuard(greetAudio, 'cristina-saludo');
-  attachAudioGuard(demoAudio, 'llamada-ejemplo');
 
   /* =====================================================================
    * Reconocimiento de voz (entrada)
@@ -286,14 +350,14 @@
       Transcript.add('Cristina', NUDGE_TEXT, 'aviso');
       bubble('Cristina', NUDGE_TEXT);
       setMic('speaking'); setStatus('Cristina te pregunta');
-      speak(NUDGE_TEXT).then(function () {
+      speak(NUDGE_TEXT, 'silencio_aviso').then(function () {
         if (conversationOn) listenAfterSpeak();
       });
     } else {
       Transcript.add('Cristina', SILENCE_END_TEXT, 'despedida');
       bubble('Cristina', SILENCE_END_TEXT, 'msg-end');
       setMic('speaking');
-      speak(SILENCE_END_TEXT).then(function () {
+      speak(SILENCE_END_TEXT, 'silencio_fin').then(function () {
         endConversation('silencio tras aviso', false, { alreadySaidBye: true });
       });
     }
@@ -324,9 +388,10 @@
 
   /** En iOS hay que dejar soltar la sesión de audio al terminar el TTS antes de escuchar. */
   function listenAfterSpeak() {
+    if (!canListen || !conversationOn) return;
     var delay = isIOS ? 450 : 0;
     setTimeout(function () {
-      if (conversationOn && !speakingNow) startListening();
+      if (conversationOn && canListen && !speakingNow) startListening();
     }, delay);
   }
 
@@ -466,8 +531,8 @@
     bubble('Cristina', shown);
     setMic('speaking'); setStatus('Cristina está hablando…');
     touch();
-    // Hablar YA, en el mismo toque, sin cancel previo ni reconocimiento.
-    return speak(shown);
+    // play() del MP3 de saludo AHORA, en el mismo toque (iOS / Android / in-app).
+    return speak(shown, ctx.businessName ? 'digame' : 'hola');
   }
 
   function setBusiness(name) {
@@ -490,25 +555,27 @@
     bubble('Visitante', text);
     setMic('thinking');
     touch();
-    function afterAnswer(answer) {
+    function afterAnswer(r) {
+      var answer = (r && r.text) ? r.text : String(r || '');
+      var audioId = (r && r.audioId) || '';
       if (ctx.businessName && ctx.businessName !== Transcript.businessName) setBusiness(ctx.businessName);
       if (ctx.sector) Transcript.sector = ctx.sector;
       Transcript.add('Cristina', answer, 'respuesta');
       bubble('Cristina', answer);
       setMic('speaking'); setStatus('Cristina está hablando…');
-      return speak(answer);
+      return speak(answer, audioId);
     }
     var p;
     try {
-      // KB local es síncrono: así speak() sigue dentro del toque (p. ej. al escribir).
+      // KB local es síncrono: así play() sigue dentro del toque (escribir / chips).
       var local = KB && KB.reply ? KB.reply(text, ctx) : null;
-      p = local && local.text ? afterAnswer(local.text) : getAssistantReply(text, ctx).then(afterAnswer);
+      p = local && local.text ? afterAnswer(local) : getAssistantReply(text, ctx).then(afterAnswer);
     } catch (e) {
       p = getAssistantReply(text, ctx).then(afterAnswer);
     }
     p.catch(function () {
       var t = 'Perdona, se me ha cortado. ¿Me lo repites?';
-      bubble('Cristina', t); return speak(t);
+      bubble('Cristina', t); return speak(t, 'error');
     }).then(function () {
       busy = false; touch();
       setMic('idle');
@@ -608,17 +675,20 @@
     b.addEventListener('click', function () { startConversation(); });
   });
 
-  // Botón «Escuchar una llamada de ejemplo»
-  var demoBtn = $('[data-demo]');
-  if (demoBtn && demoAudio) {
-    demoBtn.addEventListener('click', function () {
-      if (!demoAudio.paused) { demoAudio.pause(); demoBtn.setAttribute('aria-pressed', 'false'); return; }
-      stopListening(); if (tts) tts.cancel(); if (greetAudio) greetAudio.pause();
-      demoBtn.setAttribute('aria-pressed', 'true');
-      playAudio(demoAudio).then(function () { demoBtn.setAttribute('aria-pressed', 'false'); });
-    });
-    demoAudio.addEventListener('pause', function () { demoBtn.setAttribute('aria-pressed', 'false'); });
-  }
+  // Sugerencias / chips (si los hay): misma ruta que escribir, con voz MP3.
+  root.addEventListener('click', function (e) {
+    var chip = e.target.closest('[data-suggest], [data-chip]');
+    if (!chip || !root.contains(chip)) return;
+    var t = (chip.getAttribute('data-suggest') || chip.getAttribute('data-chip') || chip.textContent || '').trim();
+    if (!t) return;
+    e.preventDefault();
+    conversationOn = conversationOn || canListen;
+    silenceNudged = false;
+    var go = function () { handleUser(t, 'sugerencia'); };
+    if (!activated) startConversation({ textOnly: !canListen, skipGreetingSpeak: true });
+    else stopSpeaking();
+    go();
+  });
 
   endBtn.addEventListener('click', function () { endConversation('el visitante pulsó «Terminar»'); });
 
@@ -634,5 +704,5 @@
   setMic('idle');
 
   // Para tests/depuración.
-  window.Cristina = { speak: speak, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ctx: ctx, heldUtterances: heldUtterances };
+  window.Cristina = { speak: speak, playMp3: playMp3, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ctx: ctx, heldUtterances: heldUtterances, voiceEl: voiceEl, audioUrl: audioUrl };
 })();

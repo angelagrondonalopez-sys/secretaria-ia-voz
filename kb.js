@@ -29,6 +29,49 @@
     city: 'Móstoles'
   };
 
+  /* Archivos de voz pregrabados (HeyGen Montserrat). Las respuestas con
+   * el nombre del negocio usan el audio genérico (sin el nombre). */
+  var AUDIO_FILES = {
+    hola: 'voz-hola.mp3',
+    digame: 'voz-digame.mp3',
+    silencio_aviso: 'voz-silencio_aviso.mp3',
+    silencio_fin: 'voz-silencio_fin.mp3',
+    error: 'voz-error.mp3',
+    nombre_negocio: 'voz-nombre_negocio.mp3',
+    fallback: 'voz-fallback.mp3',
+    saludo: 'voz-saludo.mp3',
+    que_es: 'voz-que_es.mp3',
+    como_funciona: 'voz-como_funciona.mp3',
+    precio: 'voz-precio.mp3',
+    objecion_precio: 'voz-objecion_precio.mp3',
+    exceso_llamadas: 'voz-exceso_llamadas.mp3',
+    prueba: 'voz-prueba.mp3',
+    permanencia: 'voz-permanencia.mp3',
+    fin_prueba: 'voz-fin_prueba.mp3',
+    configuracion: 'voz-configuracion.mp3',
+    plazo: 'voz-plazo.mp3',
+    citas: 'voz-citas.mp3',
+    transferir: 'voz-transferir.mp3',
+    numero: 'voz-numero.mp3',
+    se_nota_ia: 'voz-se_nota_ia.mp3',
+    objecion_tengo_alguien: 'voz-objecion_tengo_alguien.mp3',
+    objecion_prefieren_personas: 'voz-objecion_prefieren_personas.mp3',
+    objecion_desconfianza: 'voz-objecion_desconfianza.mp3',
+    whatsapp: 'voz-whatsapp.mp3',
+    horario: 'voz-horario.mp3',
+    sectores: 'voz-sectores.mp3',
+    rgpd: 'voz-rgpd.mp3',
+    empezar: 'voz-empezar.mp3',
+    contacto: 'voz-contacto.mp3',
+    gracias: 'voz-gracias.mp3',
+    despedida: 'voz-despedida.mp3',
+    sector_estetica: 'voz-sector_estetica.mp3',
+    sector_dental: 'voz-sector_dental.mp3',
+    sector_taller: 'voz-sector_taller.mp3',
+    sector_comercio: 'voz-sector_comercio.mp3',
+    sector_sastreria: 'voz-sector_sastreria.mp3'
+  };
+
   /* ---------- Utilidades de texto ---------- */
   /** Minúsculas, sin tildes ni signos, espacios simples. "¿Cuánto CUESTA?" -> "cuanto cuesta" */
   function normalize(text) {
@@ -239,6 +282,13 @@
     comercio: 'En un comercio informo de horarios y de lo que vendes, sin que dejes solo al cliente del mostrador.',
     'tienda de trajes o sastrería': 'En una tienda de trajes o una sastrería doy cita para tomar medidas, pruebas y arreglos, sin interrumpir a quien tienes delante.'
   };
+  var SECTOR_AUDIO = {
+    'centro de belleza y estética': 'sector_estetica',
+    'clínica dental': 'sector_dental',
+    taller: 'sector_taller',
+    comercio: 'sector_comercio',
+    'tienda de trajes o sastrería': 'sector_sastreria'
+  };
   var SECTORS = ['clinica dental', 'dentista', 'centro de estetica', 'estetica', 'belleza', 'unas', 'sastreria', 'tienda de trajes', 'trajes', 'traje', 'comercio', 'clinica', 'taller', 'peluqueria', 'asesoria', 'gestoria', 'inmobiliaria', 'restaurante', 'despacho', 'fisioterapia', 'veterinaria', 'academia', 'tienda', 'farmacia', 'hotel'];
   var SECTOR_LABEL = { dentista: 'clínica dental', 'centro de estetica': 'centro de belleza y estética', estetica: 'centro de belleza y estética', belleza: 'centro de belleza y estética', unas: 'centro de belleza y estética', sastreria: 'tienda de trajes o sastrería', 'tienda de trajes': 'tienda de trajes o sastrería', trajes: 'tienda de trajes o sastrería', traje: 'tienda de trajes o sastrería', comercio: 'comercio', 'clinica dental': 'clínica dental', clinica: 'clínica', taller: 'taller', peluqueria: 'centro de belleza y estética', asesoria: 'asesoría', gestoria: 'gestoría', inmobiliaria: 'inmobiliaria', restaurante: 'restaurante', despacho: 'despacho', fisioterapia: 'clínica de fisioterapia', veterinaria: 'clínica veterinaria', academia: 'academia', tienda: 'comercio', farmacia: 'farmacia', hotel: 'hotel' };
 
@@ -321,8 +371,19 @@
    * Respuesta local. ctx (opcional, se actualiza): { businessName, sector }.
    * Si aún no hay nombre y el texto parece el nombre del negocio (corto, sin «?»,
    * sin una intención clara), se guarda y Cristina saluda usándolo.
-   * Devuelve { text, intent, businessName, sector }.
+   * Devuelve { text, intent, audioId, audioFile, businessName, sector }.
+   * audioId apunta al MP3 genérico (sin el nombre del negocio).
    */
+  function audioIdFor(intentId, ctx) {
+    if (intentId === 'sectores' && ctx && ctx.sector && SECTOR_AUDIO[ctx.sector]) {
+      return SECTOR_AUDIO[ctx.sector];
+    }
+    return intentId || '';
+  }
+  function audioFile(id) {
+    return (id && AUDIO_FILES[id]) || null;
+  }
+
   function reply(text, ctx) {
     ctx = ctx || {};
     var parsed = parseBusinessName(text);
@@ -353,7 +414,15 @@
       if (name && parsed.matched && m.intent.id !== 'saludo' && out.indexOf(name) === -1) out = 'Perfecto, ' + name + '. ' + out;
       intentId = m.intent.id;
     }
-    return { text: out, intent: intentId, businessName: ctx.businessName || '', sector: ctx.sector || '' };
+    var aid = audioIdFor(intentId, ctx);
+    return {
+      text: out,
+      intent: intentId,
+      audioId: aid,
+      audioFile: audioFile(aid),
+      businessName: ctx.businessName || '',
+      sector: ctx.sector || ''
+    };
   }
 
   return {
@@ -366,6 +435,9 @@
     extractSector: extractSector,
     plansSentence: plansSentence,
     sanitizeBusinessName: sanitizeBusinessName,
-    looksLikeBareName: looksLikeBareName
+    looksLikeBareName: looksLikeBareName,
+    AUDIO_FILES: AUDIO_FILES,
+    audioIdFor: audioIdFor,
+    audioFile: audioFile
   };
 });

@@ -260,3 +260,7 @@ body.has-cookie-banner{padding-bottom:120px}
   .vw-status{text-align:center}
   .vw-notice{font-size:15px}
 }
+
+/* Solo visible con ?debug=1; no altera el diseño en el uso normal. */
+.vw-debug{display:block;margin:8px 0 0;padding:6px 8px;max-height:90px;overflow:auto;font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;color:#5a6570;background:#f4f6f8;border-radius:8px;white-space:pre-wrap;word-break:break-word}
+.vw-debug[hidden]{display:none}

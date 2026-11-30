@@ -104,6 +104,42 @@
    * ===================================================================== */
   var tts = window.speechSynthesis || null;
   var voice = null;
+  var heldUtterances = [];
+  var speakingNow = false;
+  var debugOn = /(?:\?|&)debug=1(?:&|$)/.test(location.search);
+  var debugEl = null;
+  function holdUtterance(u) {
+    heldUtterances.push(u);
+    if (heldUtterances.length > 8) heldUtterances.shift();
+  }
+  function ensureDebugEl() {
+    if (debugEl) return debugEl;
+    debugEl = document.querySelector('[data-debug]');
+    if (!debugEl && debugOn) {
+      debugEl = document.createElement('pre');
+      debugEl.className = 'vw-debug';
+      debugEl.setAttribute('data-debug', '');
+      debugEl.setAttribute('role', 'log');
+      (root.querySelector('.vw-chat') || root).appendChild(debugEl);
+    }
+    return debugEl;
+  }
+  function dbg() {
+    if (!debugOn) return;
+    var parts = [];
+    for (var i = 0; i < arguments.length; i++) {
+      var a = arguments[i];
+      if (typeof a === 'string') parts.push(a);
+      else { try { parts.push(JSON.stringify(a)); } catch (e) { parts.push(String(a)); } }
+    }
+    var line = new Date().toLocaleTimeString('es-ES') + ' ' + parts.join(' ');
+    var el = ensureDebugEl();
+    if (el) { el.hidden = false; el.textContent += line + '\n'; el.scrollTop = el.scrollHeight; }
+    try { console.log.apply(console, ['[Cristina]'].concat([].slice.call(arguments))); } catch (e) {}
+  }
+  if (debugOn) {
+    window.addEventListener('error', function (e) { dbg('error', e.message || String(e)); });
+  }
   /** Elige la mejor voz femenina en español de España que tenga el navegador. */
   function pickVoice() {
     if (!tts) return;
@@ -126,7 +162,7 @@
    * @returns {Promise<void>}
    */
   function speak(text) {
-    if (!tts || !window.SpeechSynthesisUtterance) return Promise.resolve();
+    if (!tts || !window.SpeechSynthesisUtterance) { dbg('speak: no speechSynthesis'); return Promise.resolve(); }
     pickVoice();
     try { if (tts.paused) tts.resume(); } catch (e) {}
     var raw = String(text || '').trim();
@@ -136,42 +172,74 @@
     var parts = raw.match(/[^.!?]+[.!?]*/g) || [raw];
     parts = parts.map(function (p) { return p.trim(); }).filter(Boolean);
     if (!parts.length) return Promise.resolve();
-    try { tts.cancel(); } catch (e) {}
+    // IMPORTANTE: no llamamos a tts.cancel() justo antes de speak().
+    // En iOS Safari eso descarta el utterance siguiente y Cristina no suena.
+    speakingNow = true;
     return new Promise(function (resolve) {
       var i = 0;
+      function doneAll() { speakingNow = false; resolve(); }
       function next() {
-        if (i >= parts.length) { resolve(); return; }
+        if (i >= parts.length) { doneAll(); return; }
         var part = parts[i++];
         var u = new SpeechSynthesisUtterance(part);
+        holdUtterance(u);
         u.lang = 'es-ES';
-        if (voice) u.voice = voice;
+        if (voice) { try { u.voice = voice; } catch (e) {} }
         u.rate = 0.95; u.pitch = 1;
         var finished = false;
-        var finish = function () { if (finished) return; finished = true; next(); };
-        u.onend = finish;
-        u.onerror = finish;
-        setTimeout(finish, Math.max(2500, part.length * 90) + 1200);
-        try { tts.speak(u); } catch (err) { finish(); }
+        var finish = function (why) {
+          if (finished) return;
+          finished = true;
+          dbg('tts:end', why || 'ok', part.slice(0, 40));
+          next();
+        };
+        u.onend = function () { finish('onend'); };
+        u.onerror = function (ev) { finish('onerror:' + ((ev && ev.error) || 'x')); };
+        setTimeout(function () { finish('timeout'); }, Math.max(2800, part.length * 90) + 1600);
+        try {
+          tts.speak(u);
+          dbg('tts:speak', part.slice(0, 80));
+        } catch (err) {
+          dbg('tts:throw', err && err.message);
+          finish('throw');
+        }
       }
       next();
     });
   }
 
   function stopSpeaking() {
-    if (tts) try { tts.cancel(); } catch (e) {}
-    [greetAudio, demoAudio].forEach(function (a) { if (a && !a.paused) a.pause(); });
+    speakingNow = false;
+    if (tts && (tts.speaking || tts.pending)) {
+      try { tts.cancel(); } catch (e) {}
+    }
+    [greetAudio, demoAudio].forEach(function (a) {
+      if (a && !a.paused) { try { a.pause(); } catch (e) {} }
+    });
   }
 
   /** Reproduce un <audio> y resuelve al acabar (o si falla/no se puede reproducir). */
   function playAudio(el) {
     return new Promise(function (resolve) {
       if (!el) return resolve();
-      el.currentTime = 0;
+      try { el.currentTime = 0; } catch (e) {}
       var done = function () { el.removeEventListener('ended', done); el.removeEventListener('error', done); resolve(); };
       el.addEventListener('ended', done); el.addEventListener('error', done);
-      var p = el.play(); if (p && p.catch) p.catch(done);
+      var p;
+      try { p = el.play(); } catch (err) { dbg('audio:play throw', err && err.message); return done(); }
+      if (p && p.catch) p.catch(function (err) { dbg('audio:play reject', err && err.message); done(); });
     });
   }
+
+  function attachAudioGuard(el, label) {
+    if (!el) { dbg('audio:missing', label); return; }
+    el.addEventListener('error', function () {
+      var code = el.error && el.error.code;
+      dbg('audio:error', label, el.getAttribute('src') || '', 'code=' + code);
+    });
+  }
+  attachAudioGuard(greetAudio, 'cristina-saludo');
+  attachAudioGuard(demoAudio, 'llamada-ejemplo');
 
   /* =====================================================================
    * Reconocimiento de voz (entrada)
@@ -219,7 +287,7 @@
       bubble('Cristina', NUDGE_TEXT);
       setMic('speaking'); setStatus('Cristina te pregunta');
       speak(NUDGE_TEXT).then(function () {
-        if (conversationOn) startListening();
+        if (conversationOn) listenAfterSpeak();
       });
     } else {
       Transcript.add('Cristina', SILENCE_END_TEXT, 'despedida');
@@ -241,41 +309,37 @@
   }
 
   /**
-   * Hay que llamarlo DENTRO del toque del usuario (iOS): desbloquea speechSynthesis
-   * y “prepara” el reconocimiento para poder reiniciarlo después del saludo.
+   * Solo reanuda el TTS si estaba en pausa. No encolamos un utterance silencioso
+   * ni arrancamos el reconocimiento aquí: en iOS eso se come la sesión de audio
+   * y el saludo no suena. El saludo se dice con speak() en el mismo toque.
    */
   function unlockSpeech() {
-    if (tts && window.SpeechSynthesisUtterance) {
+    if (tts) {
       try { if (tts.paused) tts.resume(); } catch (e) {}
-      pickVoice();
-      try {
-        var u = new SpeechSynthesisUtterance('\u200b');
-        u.lang = 'es-ES';
-        u.volume = 0;
-        u.rate = 1;
-        if (voice) u.voice = voice;
-        tts.speak(u);
-      } catch (e) {}
     }
-    if (canListen) {
-      try {
-        var primer = new SR();
-        primer.lang = 'es-ES';
-        primer.continuous = false;
-        primer.interimResults = false;
-        primer.onend = function () {};
-        primer.onerror = function () {};
-        primer.start();
-        try { primer.abort(); } catch (e2) { try { primer.stop(); } catch (e3) {} }
-      } catch (e) {}
-    }
+  }
+
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  /** En iOS hay que dejar soltar la sesión de audio al terminar el TTS antes de escuchar. */
+  function listenAfterSpeak() {
+    var delay = isIOS ? 450 : 0;
+    setTimeout(function () {
+      if (conversationOn && !speakingNow) startListening();
+    }, delay);
   }
 
   function startListening() {
     if (!canListen) { showMicHint(); return; }
     wantListen = true;
     if (listening) return;
-    stopSpeaking();
+    // No cancelamos TTS aquí: si se llama al terminar el saludo, un cancel
+    // tardío en iOS puede silenciar lo que aún se está oyendo o el siguiente turno.
+    if (speakingNow || (tts && (tts.speaking || tts.pending))) {
+      dbg('listen: deferred, Cristina still speaking');
+      return;
+    }
     rec = new SR();
     rec.lang = 'es-ES'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     var finalText = '';
@@ -334,7 +398,9 @@
     };
     try {
       rec.start();
+      dbg('rec:start');
     } catch (err) {
+      dbg('rec:start throw', err && err.message);
       listening = false;
       setMic('idle');
       setStatus('Pulsa el micro para hablarme');
@@ -398,9 +464,9 @@
     var shown = greetingOnScreen();
     Transcript.add('Cristina', shown, 'saludo');
     bubble('Cristina', shown);
-    setMic('speaking'); setStatus('Cristina te saluda');
+    setMic('speaking'); setStatus('Cristina está hablando…');
     touch();
-    // Hablar YA (si el caller ha hecho unlockSpeech() en el mismo toque, iOS lo permite).
+    // Hablar YA, en el mismo toque, sin cancel previo ni reconocimiento.
     return speak(shown);
   }
 
@@ -424,14 +490,23 @@
     bubble('Visitante', text);
     setMic('thinking');
     touch();
-    getAssistantReply(text, ctx).then(function (answer) {
+    function afterAnswer(answer) {
       if (ctx.businessName && ctx.businessName !== Transcript.businessName) setBusiness(ctx.businessName);
       if (ctx.sector) Transcript.sector = ctx.sector;
       Transcript.add('Cristina', answer, 'respuesta');
       bubble('Cristina', answer);
-      setMic('speaking'); setStatus('Cristina responde');
+      setMic('speaking'); setStatus('Cristina está hablando…');
       return speak(answer);
-    }).catch(function () {
+    }
+    var p;
+    try {
+      // KB local es síncrono: así speak() sigue dentro del toque (p. ej. al escribir).
+      var local = KB && KB.reply ? KB.reply(text, ctx) : null;
+      p = local && local.text ? afterAnswer(local.text) : getAssistantReply(text, ctx).then(afterAnswer);
+    } catch (e) {
+      p = getAssistantReply(text, ctx).then(afterAnswer);
+    }
+    p.catch(function () {
       var t = 'Perdona, se me ha cortado. ¿Me lo repites?';
       bubble('Cristina', t); return speak(t);
     }).then(function () {
@@ -439,7 +514,7 @@
       setMic('idle');
       setStatus(conversationOn ? 'Te escucho cuando quieras' : 'Pulsa el micro o escríbeme');
       // Turno natural: cuando termina de hablar, vuelve a escuchar.
-      if (conversationOn) startListening();
+      if (conversationOn) listenAfterSpeak();
     });
   }
 
@@ -466,11 +541,11 @@
    * Eventos
    * ===================================================================== */
   micBtn.addEventListener('click', function () {
-    unlockSpeech();
     if (listening) { wantListen = false; stopListening(); setMic('idle'); setStatus('Pulsa el micro cuando quieras'); return; }
     conversationOn = true;
     silenceNudged = false;
     if (!activated) { startConversation(); return; }
+    if (speakingNow) stopSpeaking();
     startListening();
   });
 
@@ -497,14 +572,12 @@
     opts = opts || {};
     readBusinessField();
     root.classList.add('is-started');
-    root.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    unlockSpeech();
     if (input) input.placeholder = PLACEHOLDER_ASK;
     conversationOn = !opts.textOnly && canListen;
     silenceNudged = false;
     var after = function () {
       if (opts.textOnly || !canListen) { if (input) input.focus(); }
-      else startListening();
+      else listenAfterSpeak();
     };
     if (!activated) {
       if (opts.skipGreetingSpeak) {
@@ -519,6 +592,7 @@
     } else {
       after();
     }
+    try { root.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
   }
 
   var startBtn = $('[data-start-voice]');
@@ -560,5 +634,5 @@
   setMic('idle');
 
   // Para tests/depuración.
-  window.Cristina = { speak: speak, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ctx: ctx };
+  window.Cristina = { speak: speak, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ctx: ctx, heldUtterances: heldUtterances };
 })();

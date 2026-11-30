@@ -49,7 +49,7 @@
     return (voiceEl && voiceEl.getAttribute('data-audio-base')) || '';
   }
   function audioUrl(file) {
-    return audioBase() + file;
+    return audioBase() + file + (file.indexOf('?') < 0 ? '?v=2' : '');
   }
 
   /* =====================================================================

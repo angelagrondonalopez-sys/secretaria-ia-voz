@@ -121,9 +121,9 @@
     return 'Tenemos dos planes, más IVA y sin permanencia: el Esencial, por ' + OFFER.plans[0].price +
       ' euros al mes, con ' + OFFER.plans[0].calls + ' llamadas incluidas, y el Profesional, por ' +
       OFFER.plans[1].price + ' euros al mes, con ' + OFFER.plans[1].calls + ' llamadas incluidas. ' +
-      'Los dos atienden 24 horas, con la configuración incluida y una semana de prueba gratis sin tarjeta. ' +
+      'Los dos atienden 24 horas, con la configuración incluida y una semana de prueba gratis y sin permanencia. ' +
       'Piénsalo así: cada llamada que no coges es un cliente que puede irse a otro, y eso suele costar más que el plan. ' +
-      'Si quieres verlo' + forBiz(c, ' en ') + ', pide la semana de prueba en «Quiero más información»: no te pedimos tarjeta.';
+      'Si quieres verlo' + forBiz(c, ' en ') + ', pide la semana de prueba en «Quiero más información».';
   }
 
   function nameGreeting(name) {
@@ -142,21 +142,21 @@
       answer: function (c) {
         if (c.businessName) {
           return '¡Hola, encantada de hablar con ' + c.businessName +
-            '! Soy Cristina, la secretaria con IA de Grupo Loang. Cada llamada que no cogéis es un cliente que puede irse a otro: yo las atiendo 24 h. Pregúntame qué hago, cuánto cuesto o cómo empezar la prueba de una semana, gratis y sin tarjeta.';
+            '! Soy Cristina, la secretaria con IA de Grupo Loang. Cada llamada que no cogéis es un cliente que puede irse a otro: yo las atiendo 24 h. Pregúntame qué hago, cuánto cuesto o cómo empezar la prueba de una semana, gratis y sin permanencia.';
         }
-        return '¡Hola! Soy Cristina, la secretaria con IA de Grupo Loang. Cada llamada que no coges es un cliente que puede irse a otro: yo las atiendo 24 h. Si quieres, dime el nombre de tu empresa y te cuento cómo te ayudaría. También puedes preguntarme por precios o por la prueba de una semana, gratis y sin tarjeta.';
+        return '¡Hola! Soy Cristina, la secretaria con IA de Grupo Loang. Cada llamada que no coges es un cliente que puede irse a otro: yo las atiendo 24 h. Si quieres, dime el nombre de tu empresa y te cuento cómo te ayudaría. También puedes preguntarme por precios o por la prueba de una semana, gratis y sin permanencia.';
       } },
     { id: 'que_es', faq: 1,
       keywords: ['que es', 'que eres', 'quien eres', 'en que consiste', 'recepcionista', 'secretaria', 'inteligencia artificial', 'que haces', 'para que sirve', 'que ofreceis'],
       answer: function (c) {
         return 'Soy Cristina, una secretaria con inteligencia artificial: cojo el teléfono de tu negocio cuando tú no puedes, atiendo a tus clientes con voz natural, resuelvo sus dudas con la información de tu negocio, doy citas y te paso los recados. Estoy las 24 horas, todos los días, para que ninguna llamada' + forBiz(c, ' de ') +
-          ' se quede sin respuesta o se vaya a la competencia. Si quieres verlo en tu propio teléfono, la prueba es de una semana, gratis y sin tarjeta.';
+          ' se quede sin respuesta o se vaya a la competencia. Si quieres verlo en tu propio teléfono, la prueba es de una semana, gratis y sin permanencia.';
       } },
     { id: 'como_funciona',
       keywords: ['como funciona', 'funciona', 'como va', 'como lo haceis', 'pasos', 'proceso'],
       answer: function (c) {
         return 'Es muy sencillo. Nos cuentas cómo es tu negocio, nosotros te dejamos la secretaria configurada con tus horarios, servicios y agenda, y a partir de ahí ella coge tus llamadas. Tú no tienes que pelearte con nada técnico: nosotros se lo organizamos todo. Tú solo miras los resultados. ¿Hacemos una prueba de una semana' +
-          forBiz(c) + ', sin tarjeta y sin permanencia? Déjanos tus datos en «Quiero más información».';
+          forBiz(c) + ', gratis y sin permanencia? Déjanos tus datos en «Quiero más información».';
       } },
     { id: 'precio',
       keywords: ['precio*', 'cuanto cuesta', 'cuanto vale', 'cuanto sale', 'cuanto es', 'coste', 'tarifa*', 'plan', 'planes', 'euros', 'mensual*', 'al mes', 'barato', 'pagar', 'esencial', 'profesional', 'iva', '€'],
@@ -164,105 +164,105 @@
     { id: 'objecion_precio', weight: 1.6,
       keywords: ['es caro', 'muy caro', 'sale caro', 'mucho dinero', 'no puedo pagarlo', 'me parece caro', 'esta caro', 'demasiado', 'un dineral', 'caro'],
       answer: function (c) {
-        return 'Entiendo que mires el precio' + forBiz(c) + '. El Esencial son 59 euros al mes, con 80 llamadas, y el Profesional, 99 euros al mes, con 150 llamadas, más IVA y sin permanencia. Una sola cita o un cliente que hoy se va a la competencia porque no cogiste el teléfono suele valer más que eso. Pruébalo una semana gratis, sin tarjeta, y lo ves con tus propias llamadas.';
+        return 'Entiendo que mires el precio' + forBiz(c) + '. El Esencial son 59 euros al mes, con 80 llamadas, y el Profesional, 99 euros al mes, con 150 llamadas, más IVA y sin permanencia. Una sola cita o un cliente que hoy se va a la competencia porque no cogiste el teléfono suele valer más que eso. Pruébalo una semana gratis y sin permanencia, y lo ves con tus propias llamadas.';
       } },
     { id: 'exceso_llamadas', faq: 10, weight: 1.5,
       keywords: ['me paso', 'pasarme', 'mas llamadas', 'limite', 'llamadas incluidas', 'cuantas llamadas', 'exceso', 'si supero', 'gasto las llamadas'],
       // TODO confirmar con Iván: qué pasa exactamente si se superan las llamadas incluidas (precio por llamada extra, cambio de plan…)
       answer: function (c) {
         return 'El Esencial incluye 80 llamadas al mes y el Profesional, 150. Si ves que te quedas corto' + forBiz(c) +
-          ', lo hablamos contigo y vemos juntos qué plan te conviene, sin sorpresas. Empieza con la semana de prueba, gratis y sin tarjeta, y así calculas con calma cuántas llamadas tienes de verdad.';
+          ', lo hablamos contigo y vemos juntos qué plan te conviene, sin sorpresas. Empieza con la semana de prueba, gratis y sin permanencia, y así calculas con calma cuántas llamadas tienes de verdad.';
       } },
     { id: 'prueba', faq: 8,
       keywords: ['prueba*', 'probar', 'gratis', 'gratuit*', 'tarjeta', 'demo', 'periodo de prueba'],
       answer: function (c) {
-        return 'Sí, puedes probarla una semana gratis' + forBiz(c) +
-          ', sin dar tarjeta y sin permanencia. Nosotros te la dejamos configurada y tú ves cómo atiende a tus clientes antes de decidir nada. Si te encaja, eliges plan; si no, no pagas nada. Déjanos tus datos en «Quiero más información» y te la ponemos en marcha.';
+        return 'Sí, puedes probarla una semana, gratis y sin permanencia' + forBiz(c) +
+          '. Nosotros te la dejamos configurada y tú ves cómo atiende a tus clientes antes de decidir nada. Si te encaja, eliges plan; si no, no pagas nada. Déjanos tus datos en «Quiero más información» y te la ponemos en marcha.';
       } },
     { id: 'permanencia', faq: 8,
       keywords: ['permanencia', 'compromiso', 'contrato', 'darme de baja', 'baja', 'cancelar', 'atado', 'cuota de alta'],
-      answer: 'No hay permanencia: si un mes no te convence, te das de baja y listo. Y la configuración va incluida. Por eso la semana de prueba es tan fácil de pedir: no te pedimos tarjeta, y si no te encaja, no te quedas atado. Cuando quieras, pulsa «Quiero más información».' },
+      answer: 'No hay permanencia: si un mes no te convence, te das de baja y listo. Y la configuración va incluida. Por eso la semana de prueba es tan fácil de pedir: si no te encaja, no te quedas atado. Cuando quieras, pulsa «Quiero más información».' },
     { id: 'fin_prueba', faq: 9, weight: 1.5,
       keywords: ['termina la prueba', 'acaba la prueba', 'despues de la prueba', 'cuando termine', 'semana de prueba', 'al acabar', 'se cobra', 'me cobrais'],
-      answer: 'Cuando acaba la semana, hablamos contigo y decides tú. Si te quedas, eliges el plan Esencial o el Profesional. Si no, no pagas nada: como no te pedimos tarjeta, no se cobra nada solo. Así de simple. Si quieres empezar esa semana de prueba, déjanos tus datos en «Quiero más información».' },
+      answer: 'Cuando acaba la semana, hablamos contigo y decides tú. Si te quedas, eliges el plan Esencial o el Profesional. Si no, no pagas nada. Así de simple. Si quieres empezar esa semana de prueba, déjanos tus datos en «Quiero más información».' },
     { id: 'configuracion', faq: 6,
       keywords: ['configur*', 'instal*', 'montar', 'tengo que hacer', 'lo hago yo', 'complicado', 'dificil', 'tecnologia', 'informatica', 'conocimientos', 'poner en marcha'],
       answer: function (c) {
-        return 'No tienes que hacer nada técnico. Nosotros te lo organizamos todo: te la configuramos con la información de tu negocio y la vamos afinando contigo. Tú solo miras los resultados. Pide la semana de prueba en «Quiero más información» y te la dejamos funcionando' + forBiz(c) + ', sin tarjeta.';
+        return 'No tienes que hacer nada técnico. Nosotros te lo organizamos todo: te la configuramos con la información de tu negocio y la vamos afinando contigo. Tú solo miras los resultados. Pide la semana de prueba en «Quiero más información» y te la dejamos funcionando' + forBiz(c) + '.';
       } },
     { id: 'plazo', faq: 7,
       keywords: ['cuanto tarda', 'cuanto tiempo', 'cuando estaria', 'cuando esta lista', 'plazo', 'rapido', 'pronto', 'funcionando'],
       // TODO confirmar con Iván: plazo real de puesta en marcha
-      answer: 'Depende de tu negocio y de lo que necesites. En cuanto nos pases la información nos ponemos con ella y te avisamos cuando esté lista para probar. Si quieres ponernos en marcha, déjanos tus datos en «Quiero más información»: la primera semana es gratis y no te pedimos tarjeta.' },
+      answer: 'Depende de tu negocio y de lo que necesites. En cuanto nos pases la información nos ponemos con ella y te avisamos cuando esté lista para probar. Si quieres ponernos en marcha, déjanos tus datos en «Quiero más información»: la primera semana es gratis y sin permanencia.' },
     { id: 'citas', faq: 4,
       keywords: ['cita*', 'reserva*', 'agenda', 'calendario', 'hueco*', 'turno*', 'apunta', 'anular'],
       answer: function (c) {
         return 'Sí, el calendario de citas va incluido: mira los huecos libres y apunta la cita en tu agenda, para que tú no tengas que estar pendiente del teléfono' + forBiz(c) +
-          '. Así no pierdes esa reserva porque estabas ocupado. Si quieres verlo con tus propias llamadas, la prueba es de una semana, gratis y sin tarjeta.';
+          '. Así no pierdes esa reserva porque estabas ocupado. Si quieres verlo con tus propias llamadas, la prueba es de una semana, gratis y sin permanencia.';
       } },
     { id: 'transferir', faq: 3,
       keywords: ['pasar la llamada', 'pasa la llamada', 'transferir', 'transfiere', 'desviar', 'centralita', 'persona de mi equipo', 'hablar con una persona', 'con un humano', 'mi equipo', 'extension'],
-      answer: 'Sí. Se conecta con tu centralita y puede pasar la llamada a la persona de tu equipo que tú digas cuando haga falta. Tú decides en qué casos. Yo filtro y atiendo lo rutinario; lo importante llega a quien tiene que llegar. Si quieres ver cómo encaja, pide la semana de prueba en «Quiero más información», sin tarjeta.' },
+      answer: 'Sí. Se conecta con tu centralita y puede pasar la llamada a la persona de tu equipo que tú digas cuando haga falta. Tú decides en qué casos. Yo filtro y atiendo lo rutinario; lo importante llega a quien tiene que llegar. Si quieres ver cómo encaja, pide la semana de prueba en «Quiero más información».' },
     { id: 'numero', faq: 5,
       keywords: ['cambiar mi numero', 'cambiar el numero', 'mi numero', 'numero de telefono', 'mismo numero', 'nuevo numero', 'portabilidad'],
       // TODO confirmar con Iván: cómo encaja con el número actual del cliente (desvío, número nuevo…)
-      answer: 'La idea es que tus clientes sigan llamando al número de siempre. Cómo encaja con tu línea o tu centralita te lo explicamos en tu caso concreto cuando la configuremos. Déjanos tus datos en «Quiero más información» y lo vemos contigo; la primera semana es gratis y sin tarjeta.' },
+      answer: 'La idea es que tus clientes sigan llamando al número de siempre. Cómo encaja con tu línea o tu centralita te lo explicamos en tu caso concreto cuando la configuremos. Déjanos tus datos en «Quiero más información» y lo vemos contigo; la primera semana es gratis y sin permanencia.' },
     { id: 'se_nota_ia', faq: 2,
       keywords: ['se nota', 'robot', 'suena', 'voz natural', 'no sabe', 'no sabe responder', 'humana', 'parece una persona'],
       // TODO confirmar con Iván: comportamiento exacto cuando no sabe responder
-      answer: 'Hablo con calma y con naturalidad, y solo uso la información de tu negocio. Si me preguntan algo que no sé, no me lo invento: tomo nota de los datos del cliente para que le llaméis, o paso la llamada a tu equipo. Tus clientes notan que les atienden bien, que es lo que importa. Si quieres oírme en tu propio teléfono, pide la semana de prueba en «Quiero más información», sin tarjeta.' },
+      answer: 'Hablo con calma y con naturalidad, y solo uso la información de tu negocio. Si me preguntan algo que no sé, no me lo invento: tomo nota de los datos del cliente para que le llaméis, o paso la llamada a tu equipo. Tus clientes notan que les atienden bien, que es lo que importa. Si quieres oírme en tu propio teléfono, pide la semana de prueba en «Quiero más información».' },
     { id: 'objecion_tengo_alguien', weight: 1.7,
       keywords: ['ya tengo a alguien', 'ya tengo secretaria', 'ya tengo una secretaria', 'ya tengo recepcionista', 'ya tengo una recepcionista', 'tengo una secretaria', 'tengo una recepcionista', 'ya tengo personal', 'tengo personal', 'ya tengo quien', 'ya esta cubierto', 'mi recepcionista', 'ya contratado', 'ya tengo una persona'],
       answer: function (c) {
         return 'Qué bien que ya tengas a alguien' + forBiz(c) +
-          '. Yo no vengo a sustituir a tu equipo: estoy cuando ellos no pueden —a mediodía, por la noche, el fin de semana o cuando están con un cliente—. Así no se te escapa ninguna llamada hacia la competencia. Pruébalo una semana gratis, sin tarjeta, y ves si te encaja.';
+          '. Yo no vengo a sustituir a tu equipo: estoy cuando ellos no pueden —a mediodía, por la noche, el fin de semana o cuando están con un cliente—. Así no se te escapa ninguna llamada hacia la competencia. Pruébalo una semana gratis y sin permanencia, y ves si te encaja.';
       } },
     { id: 'objecion_prefieren_personas', weight: 1.7,
       keywords: ['prefieren personas', 'prefieren una persona', 'quieren una persona', 'no quieren un robot', 'mis clientes prefieren', 'gente de verdad', 'persona real', 'trato humano', 'prefieren humanos'],
       answer: function (c) {
         return 'Entiendo: a tus clientes' + forBiz(c, ' de ') +
-          ' les gusta que les atienda alguien con naturalidad. Yo hablo con calma, solo con la información de tu negocio, y si hace falta paso la llamada a tu equipo. No sustituyo el trato humano: evito que la llamada se pierda o se vaya a otro. Si quieres comprobar cómo sueno, pide la semana de prueba en «Quiero más información», sin tarjeta.';
+          ' les gusta que les atienda alguien con naturalidad. Yo hablo con calma, solo con la información de tu negocio, y si hace falta paso la llamada a tu equipo. No sustituyo el trato humano: evito que la llamada se pierda o se vaya a otro. Si quieres comprobar cómo sueno, pide la semana de prueba en «Quiero más información».';
       } },
     { id: 'objecion_desconfianza', weight: 1.7,
       keywords: ['no me fio', 'desconfi*', 'no me convence la ia', 'miedo', 'peligroso', 'inventa', 'no fiarme', 'no confio', 'desconfianza', 'se equivoca'],
       answer: function (c) {
-        return 'Es normal tener dudas. Yo no me invento nada: solo uso lo que me habéis contado de tu negocio, y si no sé algo, tomo nota o paso la llamada. Los datos se tratan según el RGPD, y la prueba dura una semana, sin tarjeta y sin permanencia: la ves funcionar' +
+        return 'Es normal tener dudas. Yo no me invento nada: solo uso lo que me habéis contado de tu negocio, y si no sé algo, tomo nota o paso la llamada. Los datos se tratan según el RGPD, y la prueba dura una semana, gratis y sin permanencia: la ves funcionar' +
           forBiz(c) + ' antes de decidir. Cuando quieras, déjanos tus datos en «Quiero más información».';
       } },
     { id: 'whatsapp',
       keywords: ['whatsapp', 'wasap', 'guasap', 'mensaje*', 'sms', 'chat'],
       // TODO confirmar con Iván: si se ofrece atención por WhatsApp
-      answer: 'Ahora mismo te hablo de la atención de llamadas, que es donde más clientes se pierden cuando no coges. Si te interesa también WhatsApp, cuéntanoslo al pedir la prueba y te explicamos las opciones. La semana de prueba es gratis, sin tarjeta: déjanos tus datos en «Quiero más información».' },
+      answer: 'Ahora mismo te hablo de la atención de llamadas, que es donde más clientes se pierden cuando no coges. Si te interesa también WhatsApp, cuéntanoslo al pedir la prueba y te explicamos las opciones. La semana de prueba es gratis y sin permanencia: déjanos tus datos en «Quiero más información».' },
     { id: 'horario',
       keywords: ['24 horas', '24 h', '24h', '24 7', 'horario', 'noche*', 'fin de semana', 'fines de semana', 'festivo*', 'domingo*', 'sabado*', 'siempre', 'a cualquier hora', 'de madrugada', 'vacaciones'],
       answer: function (c) {
         return 'Atiendo las 24 horas, todos los días: noches, fines de semana y festivos incluidos. Ninguna llamada' + forBiz(c, ' de ') +
-          ' se queda sin respuesta, que es justo cuando más clientes se van a otro si nadie coge. Pruébalo una semana gratis, sin tarjeta, y lo ves también fuera de tu horario.';
+          ' se queda sin respuesta, que es justo cuando más clientes se van a otro si nadie coge. Pruébalo una semana gratis y sin permanencia, y lo ves también fuera de tu horario.';
       } },
     { id: 'sectores', faq: 11,
       keywords: ['sector*', 'mi negocio', 'tipo de negocio', 'sirve para', 'vale para', 'como me ayuda*', 'en que me ayuda*', 'clinica*', 'dentista', 'dental*', 'taller*', 'mecanic*', 'peluqueria*', 'belleza', 'estetica', 'unas', 'manicura', 'comercio*', 'sastreria*', 'sastre*', 'trajes', 'traje', 'novia*', 'asesoria*', 'gestoria*', 'inmobiliaria*', 'restaurante*', 'despacho*', 'abogad*', 'fisio*', 'veterinari*', 'reformas', 'tienda*', 'academia*', 'autonomo*', 'empresa'],
       answer: function (c) {
         var tip = c.sector && SECTOR_TIPS[c.sector];
-        var cta = ' Si quieres verlo en tu propio teléfono, pide la semana de prueba en «Quiero más información»: es gratis, sin tarjeta y sin permanencia.';
+        var cta = ' Si quieres verlo en tu propio teléfono, pide la semana de prueba en «Quiero más información»: es gratis y sin permanencia.';
         if (tip) return tip + ' Y en Grupo Loang me configuran con la forma de trabajar de tu negocio.' + cta;
         return 'Encajo en todo tipo de negocios donde suena el teléfono: belleza y estética, clínicas dentales, talleres, comercios, tiendas de trajes y sastrerías, y muchos más. En Grupo Loang me configuran a tu medida.' + cta;
       } },
     { id: 'rgpd', faq: 12,
       keywords: ['rgpd', 'seguro', 'seguridad', 'privacidad', 'proteccion de datos', 'datos personales', 'lopd', 'graba*', 'legal'],
       // TODO confirmar con Iván: dónde se alojan los datos, proveedores y si se graban las llamadas
-      answer: 'Sí. Tratamos los datos según el RGPD y solo para atender las llamadas de tu negocio. El responsable es Grupo Loang, y tú o tus clientes podéis pedir acceso o borrado cuando queráis. Te damos todos los detalles por escrito al contratar. Si quieres empezar con calma, la prueba es de una semana, sin tarjeta y sin permanencia: pulsa «Quiero más información».' },
+      answer: 'Sí. Tratamos los datos según el RGPD y solo para atender las llamadas de tu negocio. El responsable es Grupo Loang, y tú o tus clientes podéis pedir acceso o borrado cuando queráis. Te damos todos los detalles por escrito al contratar. Si quieres empezar con calma, la prueba es de una semana, gratis y sin permanencia: pulsa «Quiero más información».' },
     { id: 'empezar', weight: 0.9,
       keywords: ['empezar', 'como empiezo', 'contratar', 'apuntarme', 'quiero', 'me interesa', 'darme de alta', 'alta', 'siguiente paso', 'lo quiero'],
       answer: function (c) {
         return '¡Genial! Pulsa en «Quiero más información» y déjanos tus datos' + (c.businessName ? ' de ' + c.businessName : '') +
-          '. Nosotros te llamamos, te la configuramos y en nada la tienes atendiendo tus llamadas. La primera semana es gratis, sin tarjeta y sin permanencia: la pruebas y decides tú.';
+          '. Nosotros te llamamos, te la configuramos y en nada la tienes atendiendo tus llamadas. La primera semana es gratis y sin permanencia: la pruebas y decides tú.';
       } },
     { id: 'contacto',
       keywords: ['contacto', 'contactar', 'telefono', 'llamar*', 'llamaros', 'email', 'correo', 'donde estais', 'direccion', 'quienes sois', 'grupo loang', 'mostoles', 'hablar con alguien'],
-      answer: 'Somos Grupo Loang, en Móstoles. Puedes llamarnos al 639 792 807 o dejar tus datos en «Quiero más información» y te llamamos nosotros. Si lo prefieres, empieza por la semana de prueba: es gratis, sin tarjeta y sin permanencia.' },
+      answer: 'Somos Grupo Loang, en Móstoles. Puedes llamarnos al 639 792 807 o dejar tus datos en «Quiero más información» y te llamamos nosotros. Si lo prefieres, empieza por la semana de prueba: es gratis y sin permanencia.' },
     { id: 'gracias', weight: 0.6,
       keywords: ['gracias', 'genial', 'perfecto', 'vale', 'de acuerdo', 'entendido', 'estupendo'],
-      answer: '¡A ti! Si quieres, pide tu semana de prueba gratis en «Quiero más información»: no te pedimos tarjeta ni hay permanencia. ¿Te puedo ayudar con algo más?' },
+      answer: '¡A ti! Si quieres, pide tu semana de prueba gratis y sin permanencia en «Quiero más información». ¿Te puedo ayudar con algo más?' },
     { id: 'despedida', weight: 0.8,
       keywords: ['adios', 'hasta luego', 'chao', 'nos vemos', 'eso es todo', 'nada mas'],
       answer: '¡Un placer! Cuando quieras, pide la semana de prueba en «Quiero más información» o llama al 639 792 807. Aquí estaré. Que tengas un buen día.' }
@@ -270,7 +270,7 @@
 
   var FALLBACK = function (c) {
     return 'Esa pregunta prefiero que te la responda una persona de nuestro equipo' + (c.businessName ? ' para ' + c.businessName : '') +
-      '. Déjanos tus datos en «Quiero más información» o llámanos al 639 792 807 y te lo contamos con calma. Si quieres, también puedes pedir la semana de prueba, gratis y sin tarjeta.';
+      '. Déjanos tus datos en «Quiero más información» o llámanos al 639 792 807 y te lo contamos con calma. Si quieres, también puedes pedir la semana de prueba, gratis y sin permanencia.';
   };
 
   /* ---------- Contexto: nombre del negocio y sector ---------- */

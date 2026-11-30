@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://secretaria-ia-voz.onrender.com/sitemap.xml

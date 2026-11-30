@@ -3,13 +3,15 @@
  * Secretaria IA · Grupo Loang
  *
  * Cómo funciona:
- *  1. Al activar el widget (primer toque en «Probar recepcionista IA», el micro o al escribir)
- *     Cristina te saluda en alto con un MP3 en un único <audio>, desbloqueado en ese toque.
+ *  1. Hace falta el nombre del negocio antes de cualquier arranque (botón, Intro, micro,
+ *     «O escríbele», «Hablar con Cristina»). Cristina saluda: «Hola, soy Cristina de <empresa>, ¿en qué puedo ayudarte?».
+ *     El saludo se dice con speechSynthesis (es-ES, voz femenina si hay); si no hay TTS, se usa el MP3 genérico.
  *  2. Si el navegador lo permite, el visitante habla → Web Speech API (SpeechRecognition, es-ES).
  *     Si no (navegador in-app de iOS, Firefox…), puede escribir o pulsar una sugerencia;
  *     Cristina responde igual, en voz, con el MP3.
  *  3. getAssistantReply(texto) devuelve la respuesta → se muestra en burbuja y
  *     speak(texto, audioId) reproduce el MP3 genérico. Solo si no hay MP3 se usa TTS.
+ *     El saludo inicial es la excepción: TTS primero, MP3 genérico si no hay síntesis.
  *  4. Toda la conversación se guarda EN MEMORIA (Transcript) durante la visita:
  *     - va dentro del lead cuando se envía el formulario de prueba (main.js),
  *     - y se manda sola con sendTranscript() al terminar la conversación
@@ -28,7 +30,8 @@
   if (!root || !KB) return;
 
   var IDLE_MS = 2 * 60 * 1000;          // 2 min sin actividad = conversación terminada
-  var GREETING_TEXT = 'Hola, ¿en qué puedo ayudarte?';
+  var GREETING_TEXT = 'Hola, soy Cristina de %s, ¿en qué puedo ayudarte?';
+  var NAME_NEEDED = 'Pon el nombre de tu negocio para empezar.';
   var PLACEHOLDER_ASK = 'Pregúntale lo que quieras…';
 
   var $ = function (sel) { return root.querySelector(sel); };
@@ -155,14 +158,34 @@
     window.addEventListener('error', function (e) { dbg('error', e.message || String(e)); });
   }
   /** Elige la mejor voz femenina en español de España que tenga el navegador. */
+  var voicesReady = false;
   function pickVoice() {
     if (!tts) return;
     var voices = tts.getVoices() || [];
+    if (voices.length) voicesReady = true;
     var es = voices.filter(function (v) { return /^es[-_]ES/i.test(v.lang); });
     if (!es.length) es = voices.filter(function (v) { return /^es/i.test(v.lang); });
-    var female = /(elvira|helena|laura|lucia|lucía|monica|mónica|paulina|marisol|esperanza|elena|ximena|triana|abril|irene|female|mujer|google español$)/i;
-    voice = es.filter(function (v) { return female.test(v.name) && /natural|online|neural/i.test(v.name); })[0] ||
-            es.filter(function (v) { return female.test(v.name); })[0] || es[0] || null;
+    var female = /(elvira|helena|laura|lucia|lucía|monica|mónica|paulina|marisol|esperanza|elena|ximena|triana|abril|irene|sabina|conchita|paloma|dalia|female|femenin|mujer|woman|google español)/i;
+    var male = /(male|hombre|jorge|pablo|diego|juan|enrique|antonio)\b/i;
+    var females = es.filter(function (v) { return female.test(v.name) && !male.test(v.name); });
+    voice = females.filter(function (v) { return /natural|online|neural/i.test(v.name); })[0] ||
+            females[0] ||
+            es.filter(function (v) { return !male.test(v.name); })[0] ||
+            es[0] || null;
+    return voice;
+  }
+  function ttsCanSpeak() {
+    if (!tts || !window.SpeechSynthesisUtterance || typeof tts.speak !== 'function') return false;
+    if (voicesReady && !(tts.getVoices() || []).length) return false;
+    return true;
+  }
+  function speakGreeting(text) {
+    if (ttsCanSpeak()) {
+      pickVoice();
+      unlockSpeech();
+      return speakTts(text);
+    }
+    return speak(text, 'hola');
   }
   if (tts) { pickVoice(); if ('onvoiceschanged' in tts) tts.onvoiceschanged = pickVoice; }
 
@@ -513,26 +536,71 @@
     if (input) input.placeholder = ctx.businessName ? PLACEHOLDER_ASK : 'Pon el nombre de tu empresa';
   }
 
-  /** Saludo corto por TTS (misma voz que las respuestas). Sin el clip largo de presentación. */
+  function businessField() {
+    return document.getElementById('vw-negocio') || document.getElementById('hero-negocio');
+  }
+
+  function sanitizeName(name) {
+    if (KB && KB.sanitizeBusinessName) return KB.sanitizeBusinessName(name);
+    return String(name || '').replace(/<\s*(script|style|iframe|object|embed)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  }
+
+  function nameErrorEl() {
+    return $('[data-negocio-err]') || document.getElementById('vw-negocio-err');
+  }
+
+  function showNameNeeded() {
+    var el = businessField();
+    var err = nameErrorEl();
+    if (err) { err.hidden = false; err.textContent = NAME_NEEDED; }
+    if (el) {
+      el.classList.add('is-invalid');
+      el.setAttribute('aria-invalid', 'true');
+      try { el.focus(); } catch (e) {}
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e2) {}
+    }
+  }
+
+  function clearNameNeeded() {
+    var el = businessField();
+    var err = nameErrorEl();
+    if (err) err.hidden = true;
+    if (el) {
+      el.classList.remove('is-invalid');
+      el.removeAttribute('aria-invalid');
+    }
+  }
+
+  /** True si hay un nombre usable; si no, muestra el aviso y enfoca el campo. */
+  function ensureBusinessName() {
+    var name = sanitizeName(businessField() && businessField().value);
+    if (!name) { showNameNeeded(); return false; }
+    clearNameNeeded();
+    setBusiness(name);
+    return !!ctx.businessName;
+  }
+
+  /** Saludo personalizado. El nombre ya está sanitizado y limitado a 60 caracteres. */
   function greetingOnScreen() {
-    return ctx.businessName ? 'Dígame, ' + ctx.businessName + ', ¿qué necesitas?' : GREETING_TEXT;
+    return GREETING_TEXT.replace('%s', ctx.businessName);
   }
 
   function activate(opts) {
     if (activated) return Promise.resolve();
+    if (!ensureBusinessName()) return Promise.resolve();
     activated = true;
     root.classList.add('is-active');
     root.classList.add('is-started');
-    var heroName = document.getElementById('vw-negocio') || document.getElementById('hero-negocio');
-    if (heroName && heroName.value.trim()) setBusiness(heroName.value.trim());
+    var hint = $('[data-greeting-hint]');
+    if (hint) hint.hidden = true;
     if (input) input.placeholder = PLACEHOLDER_ASK;
     var shown = greetingOnScreen();
     Transcript.add('Cristina', shown, 'saludo');
     bubble('Cristina', shown);
     setMic('speaking'); setStatus('Cristina está hablando…');
     touch();
-    // play() del MP3 de saludo AHORA, en el mismo toque (iOS / Android / in-app).
-    return speak(shown, ctx.businessName ? 'digame' : 'hola');
+    // TTS en el mismo toque para que diga el nombre; si no hay síntesis, MP3 genérico.
+    return speakGreeting(shown);
   }
 
   function setBusiness(name) {
@@ -609,9 +677,9 @@
    * ===================================================================== */
   micBtn.addEventListener('click', function () {
     if (listening) { wantListen = false; stopListening(); setMic('idle'); setStatus('Pulsa el micro cuando quieras'); return; }
+    if (!activated) { startConversation(); return; }
     conversationOn = true;
     silenceNudged = false;
-    if (!activated) { startConversation(); return; }
     if (speakingNow) stopSpeaking();
     startListening();
   });
@@ -624,7 +692,7 @@
     unlockSpeech();
     var go = function () { handleUser(t, 'texto'); };
     if (!activated) {
-      startConversation({ textOnly: true, skipGreetingSpeak: true });
+      if (!startConversation({ textOnly: true, skipGreetingSpeak: true })) return;
       go();
     } else { stopSpeaking(); go(); }
   });
@@ -637,6 +705,7 @@
   /** Arranca la conversación. Hay que llamarlo desde un toque: desbloquea voz y micro en iOS. */
   function startConversation(opts) {
     opts = opts || {};
+    if (!ensureBusinessName()) return false;
     readBusinessField();
     root.classList.add('is-started');
     if (input) input.placeholder = PLACEHOLDER_ASK;
@@ -660,6 +729,7 @@
       after();
     }
     try { root.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    return true;
   }
 
   var startBtn = $('[data-start-voice]');
@@ -667,9 +737,14 @@
   var showText = $('[data-show-text]');
   if (showText) showText.addEventListener('click', function () { startConversation({ textOnly: true }); });
   var biz = document.getElementById('vw-negocio');
-  if (biz) biz.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); startConversation(); }
-  });
+  if (biz) {
+    biz.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); startConversation(); }
+    });
+    biz.addEventListener('input', function () {
+      if (sanitizeName(biz.value)) clearNameNeeded();
+    });
+  }
 
   document.querySelectorAll('[data-talk]').forEach(function (b) {
     b.addEventListener('click', function () { startConversation(); });
@@ -685,8 +760,9 @@
     conversationOn = conversationOn || canListen;
     silenceNudged = false;
     var go = function () { handleUser(t, 'sugerencia'); };
-    if (!activated) startConversation({ textOnly: !canListen, skipGreetingSpeak: true });
-    else stopSpeaking();
+    if (!activated) {
+      if (!startConversation({ textOnly: !canListen, skipGreetingSpeak: true })) return;
+    } else stopSpeaking();
     go();
   });
 
@@ -704,5 +780,5 @@
   setMic('idle');
 
   // Para tests/depuración.
-  window.Cristina = { speak: speak, playMp3: playMp3, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ctx: ctx, heldUtterances: heldUtterances, voiceEl: voiceEl, audioUrl: audioUrl };
+  window.Cristina = { speak: speak, speakGreeting: speakGreeting, speakTts: speakTts, ttsCanSpeak: ttsCanSpeak, playMp3: playMp3, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ensureBusinessName: ensureBusinessName, greetingOnScreen: greetingOnScreen, sanitizeName: sanitizeName, ctx: ctx, heldUtterances: heldUtterances, voiceEl: voiceEl, audioUrl: audioUrl, pickVoice: pickVoice };
 })();

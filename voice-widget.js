@@ -28,6 +28,8 @@
 
   var IDLE_MS = 2 * 60 * 1000;          // 2 min sin actividad = conversación terminada
   var GREETING_TEXT = 'Hola, soy la secretaria con inteligencia artificial de tu empresa. Atiendo tu teléfono las 24 horas, doy citas en el calendario y me integro con la centralita que ya tienes.';
+  var NAME_PROMPT = 'Para empezar, ¿cómo se llama tu empresa?';
+  var PLACEHOLDER_ASK = 'Pregúntale lo que quieras…';
 
   var $ = function (sel) { return root.querySelector(sel); };
   var log = $('[data-log]'), form = $('[data-textform]'), input = $('[data-textinput]');
@@ -239,23 +241,44 @@
     idleTimer = setTimeout(function () { endConversation('2 minutos sin actividad'); }, IDLE_MS);
   }
 
-  /** Primera activación: saludo grabado de Cristina. */
-  function activate() {
+  function updatePlaceholder() {
+    if (input) input.placeholder = ctx.businessName ? PLACEHOLDER_ASK : 'Pon el nombre de tu empresa';
+  }
+
+  /** Primera activación: saludo grabado de Cristina.
+   *  Si entra por voz y aún no hay nombre, después del audio pregunta cómo se llama la empresa.
+   *  Si entra escribiendo (opts.skipNamePrompt), no pregunta: el primer texto se trata como nombre si lo parece. */
+  function activate(opts) {
     if (activated) return Promise.resolve();
     activated = true;
     root.classList.add('is-active');
     // Si el visitante ya escribió el nombre de su negocio en el hero, lo usamos.
     var heroName = document.getElementById('hero-negocio');
     if (heroName && heroName.value.trim()) setBusiness(heroName.value.trim());
-    Transcript.add('Cristina', GREETING_TEXT, 'saludo grabado');
-    bubble('Cristina', GREETING_TEXT + (ctx.businessName ? ' ¿Qué quieres saber para ' + ctx.businessName + '?' : ' ¿En qué te ayudo?'));
+    var askName = !(opts && opts.skipNamePrompt) && !ctx.businessName;
+    var follow = askName ? (' ' + NAME_PROMPT) : (ctx.businessName ? ' ¿Qué quieres saber para ' + ctx.businessName + '?' : ' ¿En qué te ayudo?');
+    Transcript.add('Cristina', GREETING_TEXT + follow, 'saludo grabado');
+    bubble('Cristina', GREETING_TEXT + follow);
     setMic('speaking'); setStatus('Cristina te saluda');
     touch();
-    return playAudio(greetAudio).then(function () { setMic('idle'); setStatus('Pulsa el micro y pregúntame lo que quieras'); });
+    return playAudio(greetAudio).then(function () {
+      if (!askName) {
+        setMic('idle'); setStatus('Pulsa el micro y pregúntame lo que quieras');
+        return;
+      }
+      setStatus('Dime el nombre de tu empresa');
+      return speak(NAME_PROMPT).then(function () {
+        setMic('idle');
+        setStatus('Dime el nombre de tu empresa o escríbelo abajo');
+      });
+    });
   }
 
   function setBusiness(name) {
+    name = KB.sanitizeBusinessName ? KB.sanitizeBusinessName(name) : String(name || '').replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!name) return;
     ctx.businessName = name; Transcript.businessName = name;
+    updatePlaceholder();
     var heroName = document.getElementById('hero-negocio');
     if (heroName && !heroName.value.trim()) heroName.value = name;
     document.dispatchEvent(new CustomEvent('cristina:business', { detail: name }));
@@ -313,7 +336,7 @@
     if (!t) return;
     input.value = '';
     var go = function () { handleUser(t, 'texto'); };
-    if (!activated) activate().then(go); else { stopSpeaking(); go(); }
+    if (!activated) activate({ skipNamePrompt: true }).then(go); else { stopSpeaking(); go(); }
   });
 
   document.querySelectorAll('[data-talk]').forEach(function (b) {
@@ -349,5 +372,5 @@
   setMic('idle');
 
   // Para tests/depuración.
-  window.Cristina = { speak: speak, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, ctx: ctx };
+  window.Cristina = { speak: speak, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, setBusiness: setBusiness, ctx: ctx };
 })();

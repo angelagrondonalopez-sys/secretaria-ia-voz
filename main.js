@@ -90,6 +90,22 @@
       });
     },
 
+    /** Envía una petición rápida de llamada (solo teléfono). */
+    sendCallback: function (telefono) {
+      var t = tracking(), conv = transcriptData();
+      return postJSON({
+        access_key: CONFIG.accessKey,
+        subject: 'Quiere que le llamen · ' + telefono + ' · landing voz v2',
+        from_name: CONFIG.fromName,
+        Telefono: telefono,
+        empresa_cristina: (conv && conv.businessName) || '',
+        'Acepta privacidad': 'Sí',
+        'Conversación con Cristina': conv ? conv.text : '—',
+        Landing: CONFIG.landingName,
+        GCLID: t.gclid, UTM: t.utm, Pagina: location.href, Fecha: madridNow()
+      }).then(function (d) { conversion('form'); return d; });
+    },
+
     /**
      * Envía la conversación con Cristina aunque no se haya rellenado el formulario.
      * Se llama al terminar la conversación (botón «Terminar», 2 min sin actividad o al salir).
@@ -212,4 +228,23 @@
     }).then(function () { btn.disabled = false; btn.textContent = label; });
   });
   trialForm.elements.telefono.addEventListener('input', function () { this.setCustomValidity(''); });
+
+  /* ===================== «¿Quieres que te llamen?» en dos pasos ===================== */
+  var cm = document.getElementById('callme');
+  if (cm) {
+    var cq = cm.querySelector('[data-step="q"]'), cf = cm.querySelector('[data-step="f"]'), cok = cm.querySelector('[data-step="ok"]'), cerr = cm.querySelector('[data-callme-err]');
+    cm.querySelector('[data-callme-yes]').addEventListener('click', function () { cq.hidden = true; cf.hidden = false; cf.elements.telefono.focus(); });
+    cm.querySelector('[data-callme-no]').addEventListener('click', function () { cm.hidden = true; });
+    cf.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var d = digits(cf.elements.telefono.value);
+      if (d.length < 9 || d.length > 15 || !cf.elements.privacidad.checked) { cerr.textContent = 'Revisa el teléfono y marca la casilla.'; cerr.hidden = false; return; }
+      cerr.hidden = true;
+      if (cf.elements._honey.value) { cf.hidden = true; cok.hidden = false; return; }
+      var b = cf.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Enviando…';
+      LeadAPI.sendCallback(cf.elements.telefono.value.trim()).then(function () { cf.hidden = true; cok.hidden = false; })
+        .catch(function () { cerr.textContent = 'No se ha podido enviar. Llámanos al 639 792 807.'; cerr.hidden = false; })
+        .then(function () { b.disabled = false; b.textContent = 'Llamadme'; });
+    });
+  }
 })();

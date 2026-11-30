@@ -266,3 +266,13 @@ body.has-cookie-banner{padding-bottom:120px}
 .vw-debug[hidden]{display:none}
 
 .link-btn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline;cursor:pointer}
+.callme{box-sizing:border-box;width:100%;margin-top:16px;padding:14px 16px;border:1px solid rgba(0,0,0,.1);border-radius:14px;background:rgba(255,255,255,.7);max-width:460px}
+.callme-t{display:block;font-weight:700;margin:0 0 10px;color:var(--ink)}
+.callme-btns{display:flex;gap:10px;flex-wrap:wrap}
+.callme-yes,.callme-no{font:inherit;padding:10px 18px;border-radius:999px;cursor:pointer;border:1px solid var(--ink)}
+.callme-yes{background:var(--ink);color:#fff;font-weight:700}
+.callme-no{background:transparent;color:var(--ink)}
+.callme-row{display:flex;gap:8px}
+.callme-row input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1px solid rgba(0,0,0,.2);border-radius:10px}
+.callme-priv{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin-top:8px;color:var(--mut)}
+.callme-ok{margin:0;font-weight:700;color:var(--ink)}

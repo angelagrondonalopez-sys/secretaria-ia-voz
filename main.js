@@ -74,7 +74,6 @@
         from_name: CONFIG.fromName,
         'Nombre del negocio': data.negocio,
         empresa_cristina: (conv && conv.businessName) || data.negocio || '',
-        Email: data.email,
         Telefono: data.telefono,
         Plan: data.plan || 'No indicado',
         Landing: CONFIG.landingName,
@@ -162,7 +161,7 @@
     if (opts.plan) trialForm.elements.plan.value = opts.plan;
     modal.hidden = false;
     document.body.classList.add('modal-open');
-    var first = trialForm.elements.negocio.value ? trialForm.elements.email : trialForm.elements.negocio;
+    var first = trialForm.elements.negocio.value ? trialForm.elements.telefono : trialForm.elements.negocio;
     setTimeout(function () { (okBox.hidden ? first : okBox.querySelector('button')).focus(); }, 30);
   }
   function closeModal() {
@@ -218,7 +217,7 @@
     var btn = trialForm.querySelector('button[type=submit]'), label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Enviando…';
     LeadAPI.sendLead({
-      negocio: el.negocio.value.trim(), email: el.email.value.trim(), telefono: el.telefono.value.trim(),
+      negocio: el.negocio.value.trim(), telefono: el.telefono.value.trim(),
       plan: el.plan.value, privacidad: el.privacidad.checked
     }).then(function () {
       trialForm.reset(); trialForm.hidden = true; okBox.hidden = false; okBox.querySelector('button').focus();

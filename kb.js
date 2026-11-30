@@ -127,8 +127,7 @@
   }
 
   function nameGreeting(name) {
-    return '¡Encantada, ' + name + '! Soy Cristina. Imagina que soy la recepcionista de ' + name +
-      ': atiendo tus llamadas 24 h, cojo citas y te paso los recados. ¿Qué te gustaría saber? Por ejemplo, precios o cómo funciona.';
+    return 'Hola, ' + name + ', ¿en qué puedo ayudarte?';
   }
 
   /* ---------- Intenciones ----------
@@ -141,10 +140,9 @@
       keywords: ['hola', 'buenas', 'buenos dias', 'buenas tardes', 'buenas noches', 'que tal', 'hey'],
       answer: function (c) {
         if (c.businessName) {
-          return '¡Hola, encantada de hablar con ' + c.businessName +
-            '! Soy Cristina, la secretaria con IA de Grupo Loang. Cada llamada que no cogéis es un cliente que puede irse a otro: yo las atiendo 24 h. Pregúntame qué hago, cuánto cuesto o cómo empezar la prueba de una semana, gratis y sin permanencia.';
+          return 'Hola, ' + c.businessName + ', ¿en qué puedo ayudarte?';
         }
-        return '¡Hola! Soy Cristina, la secretaria con IA de Grupo Loang. Cada llamada que no coges es un cliente que puede irse a otro: yo las atiendo 24 h. Si quieres, dime el nombre de tu empresa y te cuento cómo te ayudaría. También puedes preguntarme por precios o por la prueba de una semana, gratis y sin permanencia.';
+        return 'Hola, ¿en qué puedo ayudarte?';
       } },
     { id: 'que_es', faq: 1,
       keywords: ['que es', 'que eres', 'quien eres', 'en que consiste', 'recepcionista', 'secretaria', 'inteligencia artificial', 'que haces', 'para que sirve', 'que ofreceis'],
@@ -378,6 +376,8 @@
     if (intentId === 'sectores' && ctx && ctx.sector && SECTOR_AUDIO[ctx.sector]) {
       return SECTOR_AUDIO[ctx.sector];
     }
+    /* Saludos: el clip corto de Cristina, no la presentación larga ni la voz del navegador. */
+    if (intentId === 'saludo' || intentId === 'nombre_negocio') return 'hola';
     return intentId || '';
   }
   function audioFile(id) {

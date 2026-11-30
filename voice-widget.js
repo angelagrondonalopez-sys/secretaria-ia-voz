@@ -4,14 +4,15 @@
  *
  * Cómo funciona:
  *  1. Hace falta el nombre del negocio antes de cualquier arranque (botón, Intro, micro,
- *     «O escríbele», «Hablar con Cristina»). Cristina saluda: «Hola, soy Cristina de <empresa>, ¿en qué puedo ayudarte?».
- *     El saludo se dice con speechSynthesis (es-ES, voz femenina si hay); si no hay TTS, se usa el MP3 genérico.
+ *     «O escríbele», «Hablar con Cristina»). Saludo en pantalla: «Hola, <empresa>, ¿en qué puedo ayudarte?».
+ *     Se oye el MP3 de Cristina (voz-hola.mp3), nunca la voz robótica del navegador.
  *  2. Si el navegador lo permite, el visitante habla → Web Speech API (SpeechRecognition, es-ES).
  *     Si no (navegador in-app de iOS, Firefox…), puede escribir o pulsar una sugerencia;
  *     Cristina responde igual, en voz, con el MP3.
  *  3. getAssistantReply(texto) devuelve la respuesta → se muestra en burbuja y
  *     speak(texto, audioId) reproduce el MP3 genérico. Solo si no hay MP3 se usa TTS.
- *     El saludo inicial es la excepción: TTS primero, MP3 genérico si no hay síntesis.
+ *     El saludo inicial siempre usa el MP3 (nunca TTS). Tras el saludo se espera un instante
+ *     (auriculares Bluetooth) y se reintenta el micro si aún no estaba listo.
  *  4. Toda la conversación se guarda EN MEMORIA (Transcript) durante la visita:
  *     - va dentro del lead cuando se envía el formulario de prueba (main.js),
  *     - y se manda sola con sendTranscript() al terminar la conversación
@@ -30,7 +31,7 @@
   if (!root || !KB) return;
 
   var IDLE_MS = 2 * 60 * 1000;          // 2 min sin actividad = conversación terminada
-  var GREETING_TEXT = 'Hola, soy Cristina de %s, ¿en qué puedo ayudarte?';
+  var GREETING_TEXT = 'Hola, %s, ¿en qué puedo ayudarte?';
   var NAME_NEEDED = 'Pon el nombre de tu negocio para empezar.';
   var PLACEHOLDER_ASK = 'Pregúntale lo que quieras…';
 
@@ -180,12 +181,11 @@
     return true;
   }
   function speakGreeting(text) {
-    if (ttsCanSpeak()) {
-      pickVoice();
-      unlockSpeech();
-      return speakTts(text);
-    }
-    return speak(text, 'hola');
+    /* Voz real de Cristina. Nunca speechSynthesis (suena a robot y no dice el MP3). */
+    var file = (KB && KB.audioFile) ? KB.audioFile('hola') : 'voz-hola.mp3';
+    if (file && voiceEl) return playMp3(audioUrl(file));
+    dbg('greeting: falta voz-hola.mp3; no usamos TTS');
+    return Promise.resolve();
   }
   if (tts) { pickVoice(); if ('onvoiceschanged' in tts) tts.onvoiceschanged = pickVoice; }
 
@@ -303,6 +303,10 @@
         var finished = false;
         var finish = function (why) {
           if (finished) return;
+          if (why === 'timeout' && tts && (tts.speaking || tts.pending)) {
+            setTimeout(function () { finish('timeout-retry'); }, 800);
+            return;
+          }
           finished = true;
           dbg('tts:end', why || 'ok', part.slice(0, 40));
           next();
@@ -341,12 +345,61 @@
   var SILENCE_END_TEXT = 'Cuando quieras, escríbeme aquí abajo. Estoy para lo que necesites.';
 
   if (!canListen) {
+    root.classList.add('is-no-voice');
     micBtn.disabled = true;
     micLabel.textContent = 'Micro no disponible';
     notice.hidden = false;
     notice.textContent = !SR
-      ? 'Tu navegador no permite hablar por voz con Cristina (funciona en Chrome, Edge y Safari). Escríbele aquí abajo y te contesta en alto.'
-      : 'Para hablar por voz la página tiene que abrirse con https. Mientras, escríbele aquí abajo.';
+      ? 'En este dispositivo no puedo oírte por voz (en el iPhone, Safari y Chrome no lo permiten). Escríbeme aquí abajo y te contesto en alto.'
+      : 'Para hablar por voz la página tiene que abrirse con https. Mientras, escríbeme aquí abajo.';
+    var writeIntro = $('[data-write-intro]');
+    if (writeIntro) writeIntro.hidden = false;
+    var listenHint0 = $('[data-listen-hint]');
+    if (listenHint0) listenHint0.textContent = 'Escríbeme aquí abajo.';
+    setStatus('Escríbeme aquí abajo');
+  }
+
+  var micAccessPromise = null;
+  function requestMicAccess() {
+    if (!canListen) return Promise.resolve(false);
+    if (micAccessPromise) return micAccessPromise;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      micAccessPromise = Promise.resolve(false);
+      return micAccessPromise;
+    }
+    /* Mismo toque que «Probar»: así el permiso no se pide después del saludo. */
+    micAccessPromise = navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      return true;
+    }).catch(function (err) {
+      var name = (err && err.name) || '';
+      notice.hidden = false;
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        notice.textContent = 'No tengo permiso para usar el micro. En el iPhone: Ajustes → Safari → Micrófono, o el candado de la barra. Mientras, puedes escribirme aquí abajo.';
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        notice.textContent = 'No encuentro un micrófono. Si llevas auriculares, comprueba que tengan micro o escríbeme aquí abajo.';
+      } else {
+        notice.textContent = 'No he podido usar el micro. Si llevas auriculares, pruébalo otra vez o escríbeme aquí abajo.';
+      }
+      showTextFallback();
+      return false;
+    });
+    return micAccessPromise;
+  }
+
+  function showTextFallback(msg) {
+    if (msg) {
+      notice.hidden = false;
+      notice.textContent = msg;
+    }
+    var hint = $('[data-listen-hint]');
+    if (hint) {
+      hint.hidden = false;
+      hint.textContent = canListen
+        ? 'Si no te oye (pasa a veces con auriculares), pulsa el micro o escríbeme.'
+        : 'Escríbeme aquí abajo.';
+    }
+    if (input) { try { input.focus(); } catch (e) {} }
   }
 
   function setStatus(t) { status.textContent = t; }
@@ -387,12 +440,7 @@
   }
 
   function showMicHint(msg) {
-    var hint = $('[data-listen-hint]');
-    if (hint) hint.hidden = false;
-    if (msg) {
-      notice.hidden = false;
-      notice.textContent = msg;
-    }
+    showTextFallback(msg);
   }
 
   /**
@@ -409,13 +457,38 @@
   var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-  /** En iOS hay que dejar soltar la sesión de audio al terminar el TTS antes de escuchar. */
+  /** Tras el MP3/TTS: espera un poco (auriculares Bluetooth cambian de perfil) y reintenta. */
+  function isAudioBusy() {
+    return !!(speakingNow || (tts && (tts.speaking || tts.pending)) || (voiceEl && !voiceEl.paused && !voiceEl.ended));
+  }
+  var listenRetryTimer = null;
+  function scheduleListenRetry(ms) {
+    clearTimeout(listenRetryTimer);
+    listenRetryTimer = setTimeout(function () {
+      if (conversationOn && canListen && !busy && !listening) startListening();
+    }, ms);
+  }
   function listenAfterSpeak() {
     if (!canListen || !conversationOn) return;
-    var delay = isIOS ? 450 : 0;
-    setTimeout(function () {
-      if (conversationOn && canListen && !speakingNow) startListening();
-    }, delay);
+    var delay = isIOS ? 650 : 550;
+    var attempts = 0;
+    function tryListen() {
+      if (!conversationOn || !canListen || busy) return;
+      if (isAudioBusy()) {
+        attempts++;
+        if (attempts < 16) scheduleListenRetry(250);
+        else { setMic('idle'); setStatus('Pulsa el micro para hablarme'); showTextFallback(); }
+        return;
+      }
+      if (micAccessPromise) {
+        micAccessPromise.then(function () { setTimeout(function () {
+          if (conversationOn && canListen && !busy && !listening && !isAudioBusy()) startListening();
+        }, 200); });
+        return;
+      }
+      startListening();
+    }
+    setTimeout(tryListen, delay);
   }
 
   function startListening() {
@@ -424,13 +497,15 @@
     if (listening) return;
     // No cancelamos TTS aquí: si se llama al terminar el saludo, un cancel
     // tardío en iOS puede silenciar lo que aún se está oyendo o el siguiente turno.
-    if (speakingNow || (tts && (tts.speaking || tts.pending))) {
-      dbg('listen: deferred, Cristina still speaking');
+    if (isAudioBusy()) {
+      dbg('listen: deferred, audio still busy');
+      scheduleListenRetry(300);
       return;
     }
     rec = new SR();
     rec.lang = 'es-ES'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     var finalText = '';
+    var lastInterim = '';
     rec.onstart = function () {
       listening = true;
       setMic('listening');
@@ -442,6 +517,7 @@
       for (var i = e.resultIndex; i < e.results.length; i++) {
         if (e.results[i].isFinal) finalText += e.results[i][0].transcript; else interim += e.results[i][0].transcript;
       }
+      lastInterim = (finalText + interim).trim();
       if (finalText || interim) { silenceNudged = false; armSilence(); }
       showInterim(finalText + interim);
     };
@@ -450,10 +526,16 @@
         wantListen = false;
         conversationOn = false;
         clearSilence();
-        notice.hidden = false;
-        notice.textContent = 'No tengo permiso para usar el micro. En el iPhone: Ajustes → Safari → Micrófono, o el candado de la barra, y luego pulsa otra vez «Pulsa y habla». Mientras, puedes escribirme aquí abajo.';
         setStatus('Activa el micrófono');
-        showMicHint();
+        showTextFallback('No tengo permiso para usar el micro. En el iPhone: Ajustes → Safari → Micrófono, o el candado de la barra, y luego pulsa otra vez «Pulsa y habla». Mientras, puedes escribirme aquí abajo.');
+      } else if (e.error === 'audio-capture') {
+        wantListen = false;
+        setStatus('No te oigo');
+        showTextFallback('No te oigo. Si llevas auriculares, comprueba el micrófono o escríbeme aquí abajo.');
+      } else if (e.error === 'network') {
+        wantListen = false;
+        setStatus('Sin conexión de voz');
+        showTextFallback('No he podido oírte (hace falta conexión). Escríbeme aquí abajo.');
       } else if (e.error === 'no-speech') {
         // No cortamos la conversación: el temporizador de silencio se encarga.
         setStatus('Te sigo esperando…');
@@ -464,7 +546,7 @@
     rec.onend = function () {
       listening = false;
       clearInterim();
-      var t = finalText.trim();
+      var t = (finalText || lastInterim || '').trim();
       if (t) {
         silenceNudged = false;
         clearSilence();
@@ -496,11 +578,15 @@
     }
     setTimeout(function () {
       if (wantListen && !listening && conversationOn && !busy) {
-        setMic('idle');
-        setStatus('Pulsa el micro para hablarme');
-        showMicHint();
+        if (!isAudioBusy()) {
+          setMic('idle');
+          setStatus('Pulsa el micro para hablarme');
+          showTextFallback('Si no te oye (pasa a veces con auriculares), pulsa el micro o escríbeme aquí abajo.');
+        } else {
+          scheduleListenRetry(300);
+        }
       }
-    }, 900);
+    }, 1200);
   }
   function stopListening() {
     wantListen = false;
@@ -599,7 +685,7 @@
     bubble('Cristina', shown);
     setMic('speaking'); setStatus('Cristina está hablando…');
     touch();
-    // TTS en el mismo toque para que diga el nombre; si no hay síntesis, MP3 genérico.
+    if (canListen) requestMicAccess();
     return speakGreeting(shown);
   }
 
@@ -706,6 +792,7 @@
   function startConversation(opts) {
     opts = opts || {};
     if (!ensureBusinessName()) return false;
+    if (canListen) requestMicAccess();
     readBusinessField();
     root.classList.add('is-started');
     if (input) input.placeholder = PLACEHOLDER_ASK;

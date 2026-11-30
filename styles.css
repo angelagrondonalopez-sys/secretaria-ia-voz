@@ -221,6 +221,11 @@ body.has-cookie-banner{padding-bottom:120px}
 .vw-start svg{width:22px;height:22px;flex:none}
 .vw-start:hover{transform:translateY(-1px);background:linear-gradient(90deg,var(--od),var(--o))}
 .vw-text-toggle{background:none;border:0;color:var(--mut);font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:8px;text-decoration:underline;text-underline-offset:3px}
+.vw-write-intro{margin:4px 0 0;max-width:22em;font-size:14px;font-weight:600;color:var(--ink);line-height:1.35}
+.vw.is-no-voice .vw-text-toggle{width:100%;max-width:360px;margin-top:6px;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--ink);border-radius:16px;padding:14px 20px;font-size:17px;font-weight:800;text-decoration:none;color:var(--ink);background:#fff;min-height:52px}
+.vw.is-no-voice .vw-mic{display:none}
+.vw.is-no-voice .vw-text input{border:2px solid var(--o)}
+.vw.is-no-voice .vw-listen-hint,.vw.is-no-voice .vw-status{font-weight:600;color:var(--ink)}
 .vw-chat{display:none;flex-direction:column;gap:10px}
 .vw.is-started .vw-intro,.vw.is-active .vw-intro{display:none}
 .vw.is-started .vw-chat,.vw.is-active .vw-chat{display:flex}

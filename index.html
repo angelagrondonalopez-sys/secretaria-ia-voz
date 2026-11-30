@@ -280,6 +280,7 @@
             Probar recepcionista IA
           </button>
           <button class="vw-text-toggle" type="button" data-show-text>O escríbele</button>
+          <p class="vw-write-intro" data-write-intro hidden>En este dispositivo no puedo oírte por voz. Pon el nombre de tu negocio y pulsa «O escríbele».</p>
         </div>
         <div class="vw-chat" data-chat>
           <div class="vw-head">
@@ -291,7 +292,7 @@
             <button class="vw-end" type="button" data-end>Terminar</button>
           </div>
           <ol class="vw-log" data-log aria-live="polite" aria-label="Conversación con Cristina">
-            <li class="msg msg-bot msg-hint" data-greeting-hint hidden>Hola, soy Cristina, ¿en qué puedo ayudarte?</li>
+            <li class="msg msg-bot msg-hint" data-greeting-hint hidden>Hola, ¿en qué puedo ayudarte?</li>
           </ol>
           <div class="vw-controls">
             <button class="vw-mic" type="button" data-mic aria-pressed="false" aria-describedby="vw-status">
@@ -301,7 +302,7 @@
             <p class="vw-status" id="vw-status" data-status role="status">Disponible 24 h</p>
           </div>
           <p class="vw-notice" data-notice hidden></p>
-          <p class="vw-listen-hint" data-listen-hint>Si no te oye, toca el micro</p>
+          <p class="vw-listen-hint" data-listen-hint>Si no te oye, pulsa el micro o escríbeme.</p>
           <form class="vw-text" data-textform>
             <label for="vw-input" class="visually-hidden">Escribe tu pregunta a Cristina</label>
             <input type="text" id="vw-input" data-textinput autocomplete="off" placeholder="Pon el nombre de tu empresa" maxlength="300">

@@ -280,3 +280,14 @@ body.has-cookie-banner{padding-bottom:120px}
 .btn-cristina{gap:8px;white-space:normal;text-align:left}
 .btn-cristina-note{font-weight:650;font-size:.86em;opacity:.92}
 .cta-end .btn-cristina{margin:6px;white-space:normal}
+/* Opiniones de Secretaria IA (7 tarjetas; sin schema de reseñas) */
+.testimonials{display:grid;gap:16px;margin-top:8px}
+.t-card,.t-who{display:flex;flex-direction:column}
+.t-card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:22px;box-shadow:0 8px 24px rgba(27,27,31,.04)}
+.t-card blockquote{margin:0 0 14px}
+.t-card blockquote p{font-size:16px;color:var(--ink);line-height:1.55}
+.t-card blockquote::before{content:"“";display:block;font-size:46px;line-height:.6;color:var(--o);font-family:Georgia,serif;margin-bottom:6px}
+.t-who{margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}
+.t-name{font-weight:800;font-size:15px;color:var(--ink)}
+@media (min-width:640px){.testimonials{grid-template-columns:repeat(2,1fr)}}
+@media (min-width:960px){.testimonials{grid-template-columns:repeat(3,1fr)}}

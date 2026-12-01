@@ -441,11 +441,13 @@
   /** En iOS hay que dejar soltar la sesión de audio al terminar el MP3 antes de escuchar. */
   function listenAfterSpeak() {
     if (!canListen || !conversationOn) return;
-    // En iOS el primer start() ya se hizo en el toque; aquí solo reabrimos el mismo rec.
-    // Un hueco corto deja soltar la sesión de audio; los reintentos cubren si aún está ocupada.
-    var delay = isIOS ? 160 : 0;
+    // iOS: el saludo ya ha sonado (play() fue en el gesto). Ahora un único rec.start()
+    // = un único aviso de micro, sin repetir en cada reinicio (misma instancia).
+    var delay = isIOS ? 200 : 0;
     setTimeout(function () {
-      if (conversationOn && canListen && !speakingNow) startListening();
+      if (conversationOn && canListen && !speakingNow) {
+        try { startListening(); } catch (err) { dbg('listenAfterSpeak throw', err && err.message); }
+      }
     }, delay);
   }
 
@@ -477,42 +479,9 @@
   var recStarting = false;
   var recFinal = '';
   var restartTimer = null;
-  var iosMicStream = null;
   var iosRecPrimed = false;
 
   function clearRestart() { clearTimeout(restartTimer); restartTimer = null; }
-
-  function requestIosMic() {
-    if (!isIOS || iosMicStream) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    var p;
-    try {
-      p = navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-    } catch (e) {
-      dbg('ios-mic: throw', e && e.message);
-      return;
-    }
-    p.then(function (stream) {
-      iosMicStream = stream;
-      dbg('ios-mic: ok');
-    }).catch(function (err) {
-      dbg('ios-mic: fail', err && (err.name || err.message));
-      if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
-        showCallNotice('No tengo permiso para usar el micro. En el iPhone: Ajustes → Safari → Micrófono (o el candado de la barra) y vuelve a probar. Sigo aquí, puedes colgar cuando quieras.');
-        setStatus('Activa el micrófono');
-      }
-    });
-  }
-
-  function releaseIosMic() {
-    if (!iosMicStream) return;
-    try {
-      iosMicStream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (e) {} });
-    } catch (e) {}
-    iosMicStream = null;
-  }
 
   /** Misma instancia de SpeechRecognition en iOS: crear una nueva en cada turno suele fallar. */
   function ensureRec() {
@@ -635,24 +604,6 @@
    * pide el permiso y deja la sesión de audio en captura. Luego play() puede abortarlo;
    * el mismo objeto se reabre al terminar el MP3, ya sin gesto.
    */
-  function primeIosRecognition() {
-    if (!isIOS || !canListen) return;
-    requestIosMic();
-    wantListen = true;
-    ensureRec();
-    recFinal = '';
-    lastInterim = '';
-    recStarting = true;
-    try {
-      rec.start();
-      iosRecPrimed = true;
-      dbg('rec:prime');
-    } catch (err) {
-      recStarting = false;
-      dbg('rec:prime throw', err && err.message);
-    }
-  }
-
   function startListening(opts) {
     opts = opts || {};
     if (!canListen) { showCallNotice('Tu navegador no permite hablar por voz.'); return; }
@@ -834,8 +785,15 @@
     clearRestart();
     conversationOn = false; wantListen = false;
     stopListening(); if (!viaBeacon) stopSpeaking();
-    releaseIosMic();
     setMic('idle'); setStatus('Llamada terminada. Puedes escribirme aquí abajo');
+    // Aviso aunque el visitante no haya llegado a decir nada (p. ej. el micro del iPhone no le oyó):
+    // si dio el nombre de su negocio, mandamos igualmente la conversación una vez.
+    var sinVoz = !Transcript.visitorCount() && Transcript.businessName && !Transcript.sentEmpty && Transcript.messages.length > 0;
+    if (sinVoz) {
+      Transcript.sentEmpty = true;
+      var d0 = Transcript.toData(reason + ' · el visitante no llegó a hablar (¿micro sin permiso o no le oyó?)');
+      if (window.LeadAPI) window.LeadAPI.sendTranscript(d0, { beacon: !!viaBeacon, allowEmpty: true });
+    }
     if (!Transcript.hasUnsent() && !opts.alreadySaidBye) return;
     if (Transcript.hasUnsent()) {
       var data = Transcript.toData(reason);
@@ -953,28 +911,41 @@
     if (!opts.textOnly) {
       openCallView();
       if (!canListen) showCallTextForm(true);
-      else if (isIOS) primeIosRecognition();
     }
     var after = function () {
       if (opts.textOnly) { if (input) input.focus(); }
       else if (!canListen) {
         showCallTextForm(true);
         var ci = $('[data-call-textinput]');
-        if (ci) try { ci.focus(); } catch (e) {}
+        if (ci) try { ci.focus(); } catch (e2) {}
       } else listenAfterSpeak();
     };
-    if (!activated) {
-      if (opts.skipGreetingSpeak) {
-        activated = true;
-        root.classList.add('is-active');
-        root.classList.add('is-started');
-        after();
-      } else {
-        // speak() se llama aquí, en el mismo toque, para que iOS suelte la voz.
-        activate().then(after);
+    // iOS: play() PRIMERO y en este mismo toque, antes de cualquier await o del micro.
+    // Si el reconocimiento falla o pide permiso, Cristina ya está hablando.
+    var speakP = null;
+    try {
+      if (!activated) {
+        if (opts.skipGreetingSpeak) {
+          activated = true;
+          root.classList.add('is-active');
+          root.classList.add('is-started');
+        } else {
+          speakP = activate();
+        }
       }
-    } else {
-      after();
+    } catch (err) {
+      dbg('activate throw', err && err.message);
+      speakP = null;
+    }
+    // No tocamos el micro aquí: rec.start() o getUserMedia en este toque
+    // sacan el aviso de iOS y cortan el saludo (Ángela: «Conectando…» + permiso, sin voz).
+    // El reconocimiento arranca en listenAfterSpeak, cuando el MP3 ha terminado.
+    try {
+      if (opts.skipGreetingSpeak || (activated && !speakP)) after();
+      else if (speakP && speakP.then) speakP.then(after, after);
+      else after();
+    } catch (err) {
+      dbg('after throw', err && err.message);
     }
     try { root.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
     return true;
@@ -1053,5 +1024,5 @@
   setMic('idle');
 
   // Para tests/depuración.
-  window.Cristina = { speak: speak, playMp3: playMp3, speakGreeting: speakGreeting, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, listenAfterSpeak: listenAfterSpeak, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ensureBusinessName: ensureBusinessName, greetingOnScreen: greetingOnScreen, focusCristina: focusCristina, openCallView: openCallView, closeCallView: closeCallView, allowBargeIn: allowBargeIn, primeIosRecognition: primeIosRecognition, requestIosMic: requestIosMic, ensureRec: ensureRec, ENDPOINT_MS: ENDPOINT_MS, ctx: ctx, heldUtterances: heldUtterances, voiceEl: voiceEl, audioUrl: audioUrl, isIOS: isIOS, getRec: function () { return rec; }, getIosMicStream: function () { return iosMicStream; } };
+  window.Cristina = { speak: speak, playMp3: playMp3, speakGreeting: speakGreeting, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, listenAfterSpeak: listenAfterSpeak, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ensureBusinessName: ensureBusinessName, greetingOnScreen: greetingOnScreen, focusCristina: focusCristina, openCallView: openCallView, closeCallView: closeCallView, allowBargeIn: allowBargeIn, ensureRec: ensureRec, ENDPOINT_MS: ENDPOINT_MS, ctx: ctx, heldUtterances: heldUtterances, voiceEl: voiceEl, audioUrl: audioUrl, isIOS: isIOS, getRec: function () { return rec; } };
 })();

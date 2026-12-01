@@ -513,9 +513,17 @@
     if (input) input.placeholder = ctx.businessName ? PLACEHOLDER_ASK : 'Pon el nombre de tu empresa';
   }
 
-  /** Saludo corto por TTS (misma voz que las respuestas). Sin el clip largo de presentación. */
+  /** Saludo en pantalla: «Hola, <empresa>, ¿en qué puedo ayudarte?». La voz es el MP3, no TTS. */
   function greetingOnScreen() {
-    return ctx.businessName ? 'Dígame, ' + ctx.businessName + ', ¿qué necesitas?' : GREETING_TEXT;
+    return ctx.businessName ? 'Hola, ' + ctx.businessName + ', ¿en qué puedo ayudarte?' : GREETING_TEXT;
+  }
+
+  /** Voz real de Cristina para el saludo. Nunca speechSynthesis (suena a robot). */
+  function speakGreeting() {
+    var file = (KB && KB.audioFile) ? KB.audioFile('hola') : 'voz-hola.mp3';
+    if (file && voiceEl) return playMp3(audioUrl(file));
+    dbg('greeting: falta voz-hola.mp3; no usamos TTS');
+    return Promise.resolve();
   }
 
   function activate(opts) {
@@ -532,7 +540,7 @@
     setMic('speaking'); setStatus('Cristina está hablando…');
     touch();
     // play() del MP3 de saludo AHORA, en el mismo toque (iOS / Android / in-app).
-    return speak(shown, ctx.businessName ? 'digame' : 'hola');
+    return speakGreeting();
   }
 
   function setBusiness(name) {
@@ -624,19 +632,79 @@
     unlockSpeech();
     var go = function () { handleUser(t, 'texto'); };
     if (!activated) {
-      startConversation({ textOnly: true, skipGreetingSpeak: true });
+      if (!startConversation({ textOnly: true, skipGreetingSpeak: true })) return;
       go();
     } else { stopSpeaking(); go(); }
   });
 
+  function businessField() {
+    return document.getElementById('vw-negocio') || document.getElementById('hero-negocio');
+  }
+
+  function sanitizeName(name) {
+    if (KB && KB.sanitizeBusinessName) return KB.sanitizeBusinessName(name);
+    return String(name || '').replace(/<\s*(script|style|iframe|object|embed)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  }
+
+  function nameErrorEl() {
+    return $('[data-negocio-err]') || document.getElementById('vw-negocio-err');
+  }
+
+  var NAME_NEEDED = 'Pon el nombre de tu negocio para empezar.';
+
+  function showNameNeeded() {
+    var el = businessField();
+    var err = nameErrorEl();
+    if (err) { err.hidden = false; err.textContent = NAME_NEEDED; }
+    if (el) {
+      el.classList.add('is-invalid');
+      el.setAttribute('aria-invalid', 'true');
+      try { el.focus(); } catch (e) {}
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e2) {}
+    }
+  }
+
+  function clearNameNeeded() {
+    var el = businessField();
+    var err = nameErrorEl();
+    if (err) err.hidden = true;
+    if (el) {
+      el.classList.remove('is-invalid');
+      el.removeAttribute('aria-invalid');
+    }
+  }
+
+  /** True si hay un nombre usable; si no, muestra el aviso y enfoca el campo. */
+  function ensureBusinessName() {
+    var name = sanitizeName(businessField() && businessField().value);
+    if (!name) { showNameNeeded(); return false; }
+    clearNameNeeded();
+    setBusiness(name);
+    return !!ctx.businessName;
+  }
+
   function readBusinessField() {
-    var el = document.getElementById('vw-negocio') || document.getElementById('hero-negocio');
+    var el = businessField();
     if (el && el.value.trim()) setBusiness(el.value.trim());
+  }
+
+  /** Enfoca el campo del nombre. No arranca audio ni micro (hace falta un gesto con el nombre). */
+  function focusCristina() {
+    if (activated) {
+      try { root.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      return;
+    }
+    var el = businessField();
+    try { root.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    if (el) {
+      setTimeout(function () { try { el.focus(); } catch (e2) {} }, 80);
+    }
   }
 
   /** Arranca la conversación. Hay que llamarlo desde un toque: desbloquea voz y micro en iOS. */
   function startConversation(opts) {
     opts = opts || {};
+    if (!ensureBusinessName()) return false;
     readBusinessField();
     root.classList.add('is-started');
     if (input) input.placeholder = PLACEHOLDER_ASK;
@@ -660,6 +728,7 @@
       after();
     }
     try { root.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    return true;
   }
 
   var startBtn = $('[data-start-voice]');
@@ -667,13 +736,25 @@
   var showText = $('[data-show-text]');
   if (showText) showText.addEventListener('click', function () { startConversation({ textOnly: true }); });
   var biz = document.getElementById('vw-negocio');
-  if (biz) biz.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); startConversation(); }
-  });
+  if (biz) {
+    biz.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); startConversation(); }
+    });
+    biz.addEventListener('input', function () {
+      if (sanitizeName(biz.value)) clearNameNeeded();
+    });
+  }
 
   document.querySelectorAll('[data-talk]').forEach(function (b) {
-    b.addEventListener('click', function () { startConversation(); });
+    b.addEventListener('click', function () { focusCristina(); });
   });
+
+  function onCristinaHash() {
+    if ((location.hash || '') !== '#cristina') return;
+    focusCristina();
+  }
+  window.addEventListener('hashchange', onCristinaHash);
+  if ((location.hash || '') === '#cristina') onCristinaHash();
 
   // Sugerencias / chips (si los hay): misma ruta que escribir, con voz MP3.
   root.addEventListener('click', function (e) {
@@ -685,8 +766,9 @@
     conversationOn = conversationOn || canListen;
     silenceNudged = false;
     var go = function () { handleUser(t, 'sugerencia'); };
-    if (!activated) startConversation({ textOnly: !canListen, skipGreetingSpeak: true });
-    else stopSpeaking();
+    if (!activated) {
+      if (!startConversation({ textOnly: !canListen, skipGreetingSpeak: true })) return;
+    } else stopSpeaking();
     go();
   });
 
@@ -704,5 +786,5 @@
   setMic('idle');
 
   // Para tests/depuración.
-  window.Cristina = { speak: speak, playMp3: playMp3, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ctx: ctx, heldUtterances: heldUtterances, voiceEl: voiceEl, audioUrl: audioUrl };
+  window.Cristina = { speak: speak, playMp3: playMp3, speakGreeting: speakGreeting, getAssistantReply: getAssistantReply, handleUser: handleUser, endConversation: endConversation, activate: activate, startConversation: startConversation, startListening: startListening, listenAfterSpeak: listenAfterSpeak, unlockSpeech: unlockSpeech, setBusiness: setBusiness, ensureBusinessName: ensureBusinessName, greetingOnScreen: greetingOnScreen, focusCristina: focusCristina, ctx: ctx, heldUtterances: heldUtterances, voiceEl: voiceEl, audioUrl: audioUrl };
 })();

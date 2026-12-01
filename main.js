@@ -18,7 +18,9 @@
 
   var CONFIG = {
     endpoint: 'https://api.web3forms.com/submit',
-    accessKey: 'c9c65a74-b6ad-419a-87b5-67832e9e779d',      // misma clave que la landing en producción
+    accessKey: '5dedf6c3-c29d-44ff-9613-41d0ce4189f7',      // misma clave que la landing en producción
+    // Copia de seguridad por FormSubmit (la 1.ª vez llega un correo «Activate» que hay que pulsar). Vacío = sin copia.
+    backupEndpoint: 'https://formsubmit.co/ajax/angelagrondonalopez@gmail.com',
     fromName: 'Secretaria IA · Grupo Loang',
     landingName: 'Landing voz Cristina v2',
     adsId: 'AW-18597096565',
@@ -45,8 +47,8 @@
     return T && T.visitorCount() > 0 ? T.toData('formulario de prueba enviado') : null;
   }
 
-  function postJSON(payload, keepalive) {
-    return fetch(CONFIG.endpoint, {
+  function postOne(url, payload, keepalive) {
+    return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(payload),
@@ -55,8 +57,25 @@
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json().catch(function () { return {}; });
     }).then(function (d) {
-      if (d && (d.success === false || d.success === 'false')) throw new Error(d.message || 'Web3Forms rechazó el envío');
+      if (d && (d.success === false || d.success === 'false')) throw new Error(d.message || 'Envío rechazado');
       return d;
+    });
+  }
+  /** Copia para FormSubmit: mismos campos, con _subject en vez de access_key/subject. */
+  function backupPayload(payload) {
+    var b = { _subject: payload.subject, _template: 'table', _captcha: 'false' };
+    Object.keys(payload).forEach(function (k) { if (k !== 'access_key' && k !== 'subject' && k !== 'from_name') b[k] = payload[k]; });
+    return b;
+  }
+  /** Envía por Web3Forms y (si hay) por la copia; vale con que llegue por una de las dos. */
+  function postJSON(payload, keepalive) {
+    var vias = [postOne(CONFIG.endpoint, payload, keepalive)];
+    if (CONFIG.backupEndpoint) vias.push(postOne(CONFIG.backupEndpoint, backupPayload(payload), keepalive));
+    return new Promise(function (resolve, reject) {
+      var pend = vias.length, lastErr;
+      vias.forEach(function (v) {
+        v.then(resolve, function (e) { lastErr = e; if (--pend === 0) reject(lastErr); });
+      });
     });
   }
 
@@ -136,6 +155,11 @@
         var fd = new FormData();
         Object.keys(fields).forEach(function (k) { fd.append(k, fields[k]); });
         navigator.sendBeacon(CONFIG.endpoint, fd);
+        if (CONFIG.backupEndpoint) {
+          var fd2 = new FormData(), bp = backupPayload(fields);
+          Object.keys(bp).forEach(function (k) { fd2.append(k, bp[k]); });
+          navigator.sendBeacon(CONFIG.backupEndpoint, fd2);
+        }
         return Promise.resolve();
       }
       return postJSON(fields, true).catch(function (e) { if (window.console) console.warn('No se pudo enviar la conversación:', e.message); });

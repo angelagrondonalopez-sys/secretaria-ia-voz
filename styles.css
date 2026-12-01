@@ -276,3 +276,7 @@ body.has-cookie-banner{padding-bottom:120px}
 .callme-row input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1px solid rgba(0,0,0,.2);border-radius:10px}
 .callme-priv{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin-top:8px;color:var(--mut)}
 .callme-ok{margin:0;font-weight:700;color:var(--ink)}
+/* Botón «Llama a Cristina» (919 936 058) */
+.btn-cristina{gap:8px;white-space:normal;text-align:left}
+.btn-cristina-note{font-weight:650;font-size:.86em;opacity:.92}
+.cta-end .btn-cristina{margin:6px;white-space:normal}
